@@ -37,22 +37,36 @@
   // Render per top-level token, wrapping each block with its source-line span
   // so review-changes.js can map changed source lines to rendered blocks.
   // The wrappers are style-free: the plain reader shares this render path.
+  //
+  // marked's tokenizer is inconsistent about where a block's own trailing
+  // line-terminating newline lands: token.raw includes it when the block is
+  // tightly followed by another block (no blank line), but excludes it -
+  // pushing it into the next 'space' token's raw instead - when followed by
+  // a blank-line gap or at EOF. Concatenating every token.raw in order always
+  // exactly reconstructs the source, though, so advancing `line` by each
+  // token's OWN raw newline count (uniformly, for every token type,
+  // including 'space') keeps `line` equal to the true physical line where
+  // the next token starts - no separate bookkeeping needed for the gap. A
+  // block's own end line only needs the one-off adjustment: back off by one
+  // when its raw happens to include that borrowed trailing newline, since
+  // that final newline closes the block's last line rather than starting a
+  // new one.
   function renderBlocks(markdown) {
     var tokens = marked.lexer(markdown, { gfm: true });
     var html = '';
-    var line = 1;
+    var line = 1; // 1-indexed physical source line where the next token begins
     tokens.forEach(function (token) {
-      var lines = (token.raw.match(/\n/g) || []).length;
-      var hasTrailingNewline = token.raw.endsWith('\n');
-      var physicalLines = lines + (hasTrailingNewline ? 0 : 1);
-      if (token.type === 'space') { line += physicalLines; return; } // no rendered block
-      var end = line + physicalLines - 1;
+      var newlines = (token.raw.match(/\n/g) || []).length;
+      if (token.type === 'space') { line += newlines; return; } // no rendered block
+      var sline = line;
+      var ownNewlines = token.raw.endsWith('\n') ? newlines - 1 : newlines;
+      var eline = sline + ownNewlines;
       var single = [token];
       single.links = tokens.links; // reference-style links live on the array
-      html += '<div class="mdblock" data-sline="' + line + '" data-eline="' + end + '">'
+      html += '<div class="mdblock" data-sline="' + sline + '" data-eline="' + eline + '">'
             + marked.parser(single, { gfm: true })
             + '</div>';
-      line += physicalLines;
+      line += newlines;
     });
     return html;
   }
