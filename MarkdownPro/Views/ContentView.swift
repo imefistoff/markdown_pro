@@ -40,6 +40,34 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     }
 }
 
+/// View-side presentation for the Core `AppEnvironment` type.
+extension AppEnvironment {
+    var label: String {
+        switch self {
+        case .prod: "Prod"
+        case .dev: "Dev"
+        case .test: "Test"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .prod: "shippingbox"
+        case .dev: "hammer"
+        case .test: "testtube.2"
+        }
+    }
+
+    /// Badge tint for non-Prod environments; Prod renders no badge.
+    var badgeColor: Color? {
+        switch self {
+        case .prod: nil
+        case .dev: .orange
+        case .test: .purple
+        }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject private var store: Store
     @StateObject private var docs = DocumentsModel()
@@ -121,6 +149,9 @@ struct ContentView: View {
         } message: {
             Text(store.errorMessage ?? "")
         }
+        .onChange(of: store.activeEnvironment) { _, _ in
+            selection = .stats
+        }
     }
 }
 
@@ -193,8 +224,45 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            // The pointer-derived environment doesn't describe a MARKDOWNPRO_DB-pinned
+            // database, so don't show a badge that would misrepresent it.
+            if !store.environmentPinned, let color = store.activeEnvironment.badgeColor {
+                HStack {
+                    Text(store.activeEnvironment.label.uppercased())
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(color))
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .accessibilityIdentifier("environmentBadge")
+            }
+        }
         .toolbar {
-            ToolbarItem {
+            if !store.environmentPinned {
+                ToolbarItem(id: "environmentMenu") {
+                    Menu {
+                        Picker("Environment", selection: Binding(
+                            get: { store.activeEnvironment },
+                            set: { store.switchEnvironment($0) }
+                        )) {
+                            ForEach(AppEnvironment.allCases, id: \.self) { env in
+                                SwiftUI.Label(env.label, systemImage: env.icon).tag(env)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                    } label: {
+                        SwiftUI.Label("Environment", systemImage: store.activeEnvironment.icon)
+                    }
+                    .help("Environment: \(store.activeEnvironment.label)")
+                    .accessibilityIdentifier("environmentMenu")
+                }
+            }
+            ToolbarItem(id: "appearanceMenu") {
                 Menu {
                     Picker("Appearance", selection: $appearanceRaw) {
                         ForEach(AppAppearance.allCases) { option in

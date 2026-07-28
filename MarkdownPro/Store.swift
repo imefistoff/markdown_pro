@@ -21,6 +21,9 @@ final class Store: ObservableObject {
     @Published var toast: String?
     /// Project ids that have a repo path set — gates the Launch button's enabled state.
     @Published private(set) var launchableProjects: Set<Int64> = []
+    /// Which of the three fixed databases (Prod/Dev/Test) is active.
+    /// Shared with the MCP server via the active-environment pointer file.
+    @Published private(set) var activeEnvironment: AppEnvironment = Database.activeEnvironment()
 
     /// Review-doc ids seen by the last refresh; nil until the first load
     /// so launch never toasts.
@@ -68,7 +71,7 @@ final class Store: ObservableObject {
             let repo = Repository(db: db)
             self.repo = repo
             lastDataVersion = db.dataVersion()
-            if try repo.listProjects(includeArchived: true).isEmpty {
+            if activeEnvironment == .prod, try repo.listProjects(includeArchived: true).isEmpty {
                 try seedFirstRun(repo)
             }
             refresh()
@@ -142,6 +145,55 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Switches Prod/Dev/Test: writes the shared pointer file (so the MCP
+    /// server follows), reopens the database, and rebuilds all derived
+    /// state. No-op if `env` is already active. Never seeds — Dev/Test
+    /// stay empty until something writes to them.
+    func switchEnvironment(_ env: AppEnvironment) {
+        guard !environmentPinned else {
+            errorMessage = "Environment switching is disabled while MARKDOWNPRO_DB is set."
+            return
+        }
+        guard env != activeEnvironment else { return }
+        do {
+            try Database.setActiveEnvironment(env)
+        } catch {
+            errorMessage = "Could not switch environment: \(error)"
+            return
+        }
+        let newRepo: Repository
+        do {
+            let db = try Database.open() // re-resolves via the pointer
+            newRepo = Repository(db: db)
+        } catch {
+            // Roll the pointer back so the app and MCP stay on the working DB.
+            try? Database.setActiveEnvironment(activeEnvironment)
+            errorMessage = "Could not open \(env.rawValue) database: \(error)"
+            return
+        }
+        // Commit the switch: drop sync, swap connections, rebuild state.
+        syncDebounce?.invalidate()
+        syncDebounce = nil
+        syncEngine = nil
+        syncTargetLabel = nil
+        adoptable = []
+        repo?.db.close()
+        repo = newRepo
+        lastDataVersion = newRepo.db.dataVersion()
+        activeEnvironment = env
+        knownReviewDocIds = nil // don't toast the new environment's queue
+        refresh()
+        loadSyncEngine() // sync is Prod-only; this no-ops for Dev/Test, which run fully offline
+        syncNow()
+    }
+
+    /// True when `MARKDOWNPRO_DB` pins the database path, which makes
+    /// environment switching a no-op (see `switchEnvironment`) since
+    /// `Database.open()` always re-resolves to the same pinned file.
+    var environmentPinned: Bool {
+        !(ProcessInfo.processInfo.environment["MARKDOWNPRO_DB"] ?? "").isEmpty
+    }
+
     func tasks(projectId: Int64) -> [TaskItem] {
         tasks.filter { $0.projectId == projectId }
     }
@@ -160,6 +212,15 @@ final class Store: ObservableObject {
     // MARK: - Sync
 
     private func loadSyncEngine() {
+        // Sync is Prod-only: Dev/Test are offline scratch environments, so no
+        // engine may be constructed (and no target label shown) outside Prod,
+        // even though the transport config itself is app-global.
+        guard activeEnvironment == .prod else {
+            syncEngine = nil
+            syncTargetLabel = nil
+            adoptable = []
+            return
+        }
         guard let repo,
               UserDefaults.standard.string(forKey: syncTransportKey) == "github",
               let owner = UserDefaults.standard.string(forKey: ghOwnerKey),

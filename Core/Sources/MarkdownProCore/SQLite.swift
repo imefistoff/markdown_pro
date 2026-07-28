@@ -98,6 +98,15 @@ public final class SQLiteConnection {
         sqlite3_close(db)
     }
 
+    /// Closes the connection now instead of waiting for `deinit`.
+    /// Idempotent: `sqlite3_close(nil)` is a no-op, so a later `deinit`
+    /// (or second call) is harmless. The connection must not be used
+    /// after closing.
+    public func close() {
+        sqlite3_close(db)
+        db = nil
+    }
+
     private var lastMessage: String {
         db.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown"
     }

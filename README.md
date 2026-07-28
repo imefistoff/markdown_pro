@@ -87,10 +87,9 @@ in the app — the reader works fully offline.
 
 ## Data & storage
 
-- Database: `~/Library/Application Support/MarkdownPro/markdownpro.sqlite`
-  (WAL mode; plain documented schema — inspect it with `sqlite3` anytime).
+- Database: `~/Library/Application Support/MarkdownPro/markdownpro.sqlite` (WAL mode; plain documented schema — inspect it with `sqlite3` anytime). The directory contains three fixed environments (`markdownpro.sqlite` = prod, `markdownpro-dev.sqlite`, `markdownpro-test.sqlite`), selected by the one-line `active-environment` pointer file (missing/invalid → prod).
 - Override the location with the `MARKDOWNPRO_DB` env var (set it for both
-  the app and the MCP server).
+  the app and the MCP server), which disables environment switching.
 - **iCloud tip:** point `MARKDOWNPRO_DB` at a folder inside
   `~/Library/Mobile Documents/com~apple~CloudDocs/` and your tasks follow
   you across Macs — no CloudKit required. (Avoid running the app on two

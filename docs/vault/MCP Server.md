@@ -31,5 +31,5 @@ claude mcp add markdownpro -- "$(pwd)/.build/release/markdownpro-mcp"
 # smoke-test over stdio:
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | ./.build/release/markdownpro-mcp
 ```
-- For DB/Repository changes, point `MARKDOWNPRO_DB` at a temp file so the real board isn't polluted.
+- For DB/Repository changes, point `MARKDOWNPRO_DB` at a temp file so the real board isn't polluted. The app respects three fixed environments (`markdownpro.sqlite` = prod, `markdownpro-dev.sqlite`, `markdownpro-test.sqlite`) selected by the `active-environment` pointer file in `~/Library/Application Support/MarkdownPro/`; `MARKDOWNPRO_DB` overrides and disables switching.
 - The app picks up the server's writes within ~1.5 s (`data_version` polling) — cards move on the board while Claude works.

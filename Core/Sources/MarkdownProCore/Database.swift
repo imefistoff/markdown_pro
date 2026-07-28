@@ -1,19 +1,31 @@
 import Foundation
 
+/// The three fixed databases the app can point at. Prod is the original
+/// database; Dev and Test are independent scratch boards that start empty.
+public enum AppEnvironment: String, CaseIterable, Sendable {
+    case prod, dev, test
+}
+
 /// Opens the shared database and applies schema migrations.
 /// Both the app and the MCP server go through this type, so either
 /// one can safely be launched first.
 public enum Database {
-    /// Resolution order: MARKDOWNPRO_DB env var, then
-    /// ~/Library/Application Support/MarkdownPro/markdownpro.sqlite
+    /// Resolution order: MARKDOWNPRO_DB env var, then the active-environment
+    /// pointer file, then Prod (~/Library/Application Support/MarkdownPro/markdownpro.sqlite).
     public static func defaultPath() -> String {
-        if let override = ProcessInfo.processInfo.environment["MARKDOWNPRO_DB"], !override.isEmpty {
+        resolvedPath(envOverride: ProcessInfo.processInfo.environment["MARKDOWNPRO_DB"],
+                     supportDir: nil)
+    }
+
+    /// Testable core of `defaultPath()`: explicit override first, then the
+    /// pointer, then Prod. Injectable so tests use a scratch directory and
+    /// a synthetic override without mutating the process environment.
+    static func resolvedPath(envOverride: String?, supportDir: URL?) -> String {
+        if let override = envOverride, !override.isEmpty {
             return (override as NSString).expandingTildeInPath
         }
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let dir = support.appendingPathComponent("MarkdownPro", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("markdownpro.sqlite").path
+        let env = activeEnvironment(supportDir: supportDir)
+        return supportDirectory(supportDir).appendingPathComponent(dbFileName(for: env)).path
     }
 
     public static func open(path: String? = nil) throws -> SQLiteConnection {
@@ -23,6 +35,47 @@ public enum Database {
         let connection = try SQLiteConnection(path: resolved)
         try migrate(connection)
         return connection
+    }
+
+    static let pointerFileName = "active-environment"
+
+    /// `~/Library/Application Support/MarkdownPro`, or an injected override
+    /// so tests never touch the real directory. Creates it if needed.
+    static func supportDirectory(_ override: URL? = nil) -> URL {
+        let dir: URL
+        if let override {
+            dir = override
+        } else {
+            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            dir = support.appendingPathComponent("MarkdownPro", isDirectory: true)
+        }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// The database file name for an environment. Prod keeps the original
+    /// name so existing installs work with zero migration.
+    public static func dbFileName(for env: AppEnvironment) -> String {
+        switch env {
+        case .prod: "markdownpro.sqlite"
+        case .dev: "markdownpro-dev.sqlite"
+        case .test: "markdownpro-test.sqlite"
+        }
+    }
+
+    /// Reads the active-environment pointer. Missing, unreadable, empty,
+    /// or unrecognized content resolves to `.prod`.
+    public static func activeEnvironment(supportDir: URL? = nil) -> AppEnvironment {
+        let url = supportDirectory(supportDir).appendingPathComponent(pointerFileName)
+        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return .prod }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return AppEnvironment(rawValue: trimmed) ?? .prod
+    }
+
+    /// Atomically writes the active-environment pointer.
+    public static func setActiveEnvironment(_ env: AppEnvironment, supportDir: URL? = nil) throws {
+        let url = supportDirectory(supportDir).appendingPathComponent(pointerFileName)
+        try Data(env.rawValue.utf8).write(to: url, options: .atomic)
     }
 
     static func migrate(_ db: SQLiteConnection) throws {
