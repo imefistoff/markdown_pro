@@ -21,6 +21,9 @@ final class Store: ObservableObject {
     @Published var toast: String?
     /// Project ids that have a repo path set — gates the Launch button's enabled state.
     @Published private(set) var launchableProjects: Set<Int64> = []
+    /// Which of the three fixed databases (Prod/Dev/Test) is active.
+    /// Shared with the MCP server via the active-environment pointer file.
+    @Published private(set) var activeEnvironment: AppEnvironment = Database.activeEnvironment()
 
     /// Review-doc ids seen by the last refresh; nil until the first load
     /// so launch never toasts.
@@ -68,7 +71,7 @@ final class Store: ObservableObject {
             let repo = Repository(db: db)
             self.repo = repo
             lastDataVersion = db.dataVersion()
-            if try repo.listProjects(includeArchived: true).isEmpty {
+            if activeEnvironment == .prod, try repo.listProjects(includeArchived: true).isEmpty {
                 try seedFirstRun(repo)
             }
             refresh()
@@ -140,6 +143,44 @@ final class Store: ObservableObject {
         } catch {
             errorMessage = "\(error)"
         }
+    }
+
+    /// Switches Prod/Dev/Test: writes the shared pointer file (so the MCP
+    /// server follows), reopens the database, and rebuilds all derived
+    /// state. No-op if `env` is already active. Never seeds — Dev/Test
+    /// stay empty until something writes to them.
+    func switchEnvironment(_ env: AppEnvironment) {
+        guard env != activeEnvironment else { return }
+        do {
+            try Database.setActiveEnvironment(env)
+        } catch {
+            errorMessage = "Could not switch environment: \(error)"
+            return
+        }
+        let newRepo: Repository
+        do {
+            let db = try Database.open() // re-resolves via the pointer
+            newRepo = Repository(db: db)
+        } catch {
+            // Roll the pointer back so the app and MCP stay on the working DB.
+            try? Database.setActiveEnvironment(activeEnvironment)
+            errorMessage = "Could not open \(env.rawValue) database: \(error)"
+            return
+        }
+        // Commit the switch: drop sync, swap connections, rebuild state.
+        syncDebounce?.invalidate()
+        syncDebounce = nil
+        syncEngine = nil
+        syncTargetLabel = nil
+        adoptable = []
+        repo?.db.close()
+        repo = newRepo
+        lastDataVersion = newRepo.db.dataVersion()
+        activeEnvironment = env
+        knownReviewDocIds = nil // don't toast the new environment's queue
+        refresh()
+        loadSyncEngine() // each env's sync config lives in its own DB/keychain refs
+        syncNow()
     }
 
     func tasks(projectId: Int64) -> [TaskItem] {
