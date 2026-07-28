@@ -34,6 +34,27 @@
     if (lastMarkdown !== null) window.renderMarkdown(lastMarkdown, lastBase);
   });
 
+  // Render per top-level token, wrapping each block with its source-line span
+  // so review-changes.js can map changed source lines to rendered blocks.
+  // The wrappers are style-free: the plain reader shares this render path.
+  function renderBlocks(markdown) {
+    var tokens = marked.lexer(markdown, { gfm: true });
+    var html = '';
+    var line = 1;
+    tokens.forEach(function (token) {
+      var lines = (token.raw.match(/\n/g) || []).length;
+      if (token.type === 'space') { line += lines; return; } // no rendered block
+      var end = Math.max(line, line + lines - 1);
+      var single = [token];
+      single.links = tokens.links; // reference-style links live on the array
+      html += '<div class="mdblock" data-sline="' + line + '" data-eline="' + end + '">'
+            + marked.parser(single, { gfm: true })
+            + '</div>';
+      line += lines;
+    });
+    return html;
+  }
+
   window.renderMarkdown = async function (markdown, baseHref) {
     lastMarkdown = markdown;
     lastBase = baseHref || '';
@@ -44,7 +65,7 @@
     base.href = lastBase ? (lastBase.endsWith('/') ? lastBase : lastBase + '/') : '';
 
     var content = document.getElementById('content');
-    content.innerHTML = marked.parse(markdown, { gfm: true });
+    content.innerHTML = renderBlocks(markdown);
 
     // Give headings GitHub-style slug ids so "#anchor" links have targets.
     var usedSlugs = {};
@@ -91,5 +112,6 @@
       }
     }
     if (window.__reviewRepaint) window.__reviewRepaint();
+    if (window.__changesRepaint) window.__changesRepaint();
   };
 })();

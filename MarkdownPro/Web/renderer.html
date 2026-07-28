@@ -100,6 +100,20 @@
     margin-top: 30vh;
     font-size: 0.95em;
   }
+  /* Cross-round change marks (#29). Gutter bar sits inside #content's 36px
+     left padding via negative margin. */
+  .mdblock.changed-added, .mdblock.changed-modified {
+    border-left: 3px solid; padding-left: 10px; margin-left: -13px;
+    border-radius: 2px;
+  }
+  .mdblock.changed-added    { border-left-color: #2da44e; background: rgba(45, 164, 78, .07); }
+  .mdblock.changed-modified { border-left-color: #d4a72c; background: rgba(212, 167, 44, .09); }
+  .removed-marker { height: 0; border-top: 2px dashed rgba(207, 34, 46, .55); margin: 6px 0; }
+  .change-pulse { animation: change-pulse .9s ease-out 1; }
+  @keyframes change-pulse {
+    0%   { box-shadow: 0 0 0 3px rgba(31, 111, 235, .55); }
+    100% { box-shadow: 0 0 0 3px rgba(31, 111, 235, 0); }
+  }
 </style>
 <script src="marked.min.js"></script>
 <script src="highlight.min.js"></script>
@@ -110,5 +124,6 @@
 <button id="annotate-btn" type="button">Comment (c)</button>
 <script src="renderer-core.js"></script>
 <script src="review-annotations.js"></script>
+<script src="review-changes.js"></script>
 </body>
 </html>
