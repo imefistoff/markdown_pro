@@ -10,16 +10,22 @@ public enum AppEnvironment: String, CaseIterable, Sendable {
 /// Both the app and the MCP server go through this type, so either
 /// one can safely be launched first.
 public enum Database {
-    /// Resolution order: MARKDOWNPRO_DB env var, then
-    /// ~/Library/Application Support/MarkdownPro/markdownpro.sqlite
+    /// Resolution order: MARKDOWNPRO_DB env var, then the active-environment
+    /// pointer file, then Prod (~/Library/Application Support/MarkdownPro/markdownpro.sqlite).
     public static func defaultPath() -> String {
-        if let override = ProcessInfo.processInfo.environment["MARKDOWNPRO_DB"], !override.isEmpty {
+        resolvedPath(envOverride: ProcessInfo.processInfo.environment["MARKDOWNPRO_DB"],
+                     supportDir: nil)
+    }
+
+    /// Testable core of `defaultPath()`: explicit override first, then the
+    /// pointer, then Prod. Injectable so tests use a scratch directory and
+    /// a synthetic override without mutating the process environment.
+    static func resolvedPath(envOverride: String?, supportDir: URL?) -> String {
+        if let override = envOverride, !override.isEmpty {
             return (override as NSString).expandingTildeInPath
         }
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let dir = support.appendingPathComponent("MarkdownPro", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("markdownpro.sqlite").path
+        let env = activeEnvironment(supportDir: supportDir)
+        return supportDirectory(supportDir).appendingPathComponent(dbFileName(for: env)).path
     }
 
     public static func open(path: String? = nil) throws -> SQLiteConnection {

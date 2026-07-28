@@ -59,4 +59,40 @@ final class EnvironmentTests: XCTestCase {
             XCTAssertEqual(Database.activeEnvironment(supportDir: scratch), env)
         }
     }
+
+    func testEnvVarOverrideWinsOverPointer() throws {
+        try Database.setActiveEnvironment(.dev, supportDir: scratch)
+        XCTAssertEqual(
+            Database.resolvedPath(envOverride: "/tmp/override.sqlite", supportDir: scratch),
+            "/tmp/override.sqlite")
+    }
+
+    func testEmptyEnvVarIsIgnored() throws {
+        try Database.setActiveEnvironment(.dev, supportDir: scratch)
+        XCTAssertEqual(
+            Database.resolvedPath(envOverride: "", supportDir: scratch),
+            scratch.appendingPathComponent("markdownpro-dev.sqlite").path)
+    }
+
+    func testPointerSelectsDatabaseFile() throws {
+        XCTAssertEqual(
+            Database.resolvedPath(envOverride: nil, supportDir: scratch),
+            scratch.appendingPathComponent("markdownpro.sqlite").path)
+        try Database.setActiveEnvironment(.test, supportDir: scratch)
+        XCTAssertEqual(
+            Database.resolvedPath(envOverride: nil, supportDir: scratch),
+            scratch.appendingPathComponent("markdownpro-test.sqlite").path)
+    }
+
+    func testEnvironmentsAreIndependent() throws {
+        try Database.setActiveEnvironment(.dev, supportDir: scratch)
+        let dev = try Database.open(path: Database.resolvedPath(envOverride: nil, supportDir: scratch))
+        try dev.execute("CREATE TABLE marker(x INTEGER)")
+        dev.close()
+        try Database.setActiveEnvironment(.test, supportDir: scratch)
+        let test = try Database.open(path: Database.resolvedPath(envOverride: nil, supportDir: scratch))
+        XCTAssertTrue(try test.query("SELECT name FROM sqlite_master WHERE name = 'marker'").isEmpty,
+                      "a table created in Dev must not exist in Test")
+        test.close()
+    }
 }
