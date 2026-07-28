@@ -58,7 +58,8 @@ Run the built app from the CLI:
   pointer file in the same directory (missing/invalid → prod). `MARKDOWNPRO_DB`
   overrides everything (useful for testing against a scratch DB) — which also
   means the MCP server must be registered *without* it for environment
-  switching to follow the app.
+  switching to follow the app. GitHub sync is Prod-only; Dev/Test are fully
+  offline scratch environments.
 - Export/import lives in `Core`: `Zip.swift` (hand-rolled store-only zip — no
   dependency, no shelling out to `/usr/bin/zip`), `ExportBundle.swift` (the
   `manifest.json` types, carrying no row ids), `ProjectExporter` /

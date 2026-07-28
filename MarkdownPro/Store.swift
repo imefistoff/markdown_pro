@@ -150,6 +150,10 @@ final class Store: ObservableObject {
     /// state. No-op if `env` is already active. Never seeds — Dev/Test
     /// stay empty until something writes to them.
     func switchEnvironment(_ env: AppEnvironment) {
+        guard !environmentPinned else {
+            errorMessage = "Environment switching is disabled while MARKDOWNPRO_DB is set."
+            return
+        }
         guard env != activeEnvironment else { return }
         do {
             try Database.setActiveEnvironment(env)
@@ -179,8 +183,15 @@ final class Store: ObservableObject {
         activeEnvironment = env
         knownReviewDocIds = nil // don't toast the new environment's queue
         refresh()
-        loadSyncEngine() // each env's sync config lives in its own DB/keychain refs
+        loadSyncEngine() // sync is Prod-only; this no-ops for Dev/Test, which run fully offline
         syncNow()
+    }
+
+    /// True when `MARKDOWNPRO_DB` pins the database path, which makes
+    /// environment switching a no-op (see `switchEnvironment`) since
+    /// `Database.open()` always re-resolves to the same pinned file.
+    var environmentPinned: Bool {
+        !(ProcessInfo.processInfo.environment["MARKDOWNPRO_DB"] ?? "").isEmpty
     }
 
     func tasks(projectId: Int64) -> [TaskItem] {
@@ -201,6 +212,15 @@ final class Store: ObservableObject {
     // MARK: - Sync
 
     private func loadSyncEngine() {
+        // Sync is Prod-only: Dev/Test are offline scratch environments, so no
+        // engine may be constructed (and no target label shown) outside Prod,
+        // even though the transport config itself is app-global.
+        guard activeEnvironment == .prod else {
+            syncEngine = nil
+            syncTargetLabel = nil
+            adoptable = []
+            return
+        }
         guard let repo,
               UserDefaults.standard.string(forKey: syncTransportKey) == "github",
               let owner = UserDefaults.standard.string(forKey: ghOwnerKey),

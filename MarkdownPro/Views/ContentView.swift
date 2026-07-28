@@ -225,7 +225,9 @@ struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let color = store.activeEnvironment.badgeColor {
+            // The pointer-derived environment doesn't describe a MARKDOWNPRO_DB-pinned
+            // database, so don't show a badge that would misrepresent it.
+            if !store.environmentPinned, let color = store.activeEnvironment.badgeColor {
                 HStack {
                     Text(store.activeEnvironment.label.uppercased())
                         .font(.caption2.weight(.bold))
@@ -241,22 +243,24 @@ struct SidebarView: View {
             }
         }
         .toolbar {
-            ToolbarItem(id: "environmentMenu") {
-                Menu {
-                    Picker("Environment", selection: Binding(
-                        get: { store.activeEnvironment },
-                        set: { store.switchEnvironment($0) }
-                    )) {
-                        ForEach(AppEnvironment.allCases, id: \.self) { env in
-                            SwiftUI.Label(env.label, systemImage: env.icon).tag(env)
+            if !store.environmentPinned {
+                ToolbarItem(id: "environmentMenu") {
+                    Menu {
+                        Picker("Environment", selection: Binding(
+                            get: { store.activeEnvironment },
+                            set: { store.switchEnvironment($0) }
+                        )) {
+                            ForEach(AppEnvironment.allCases, id: \.self) { env in
+                                SwiftUI.Label(env.label, systemImage: env.icon).tag(env)
+                            }
                         }
+                        .pickerStyle(.inline)
+                    } label: {
+                        SwiftUI.Label("Environment", systemImage: store.activeEnvironment.icon)
                     }
-                    .pickerStyle(.inline)
-                } label: {
-                    SwiftUI.Label("Environment", systemImage: store.activeEnvironment.icon)
+                    .help("Environment: \(store.activeEnvironment.label)")
+                    .accessibilityIdentifier("environmentMenu")
                 }
-                .help("Environment: \(store.activeEnvironment.label)")
-                .accessibilityIdentifier("environmentMenu")
             }
             ToolbarItem(id: "appearanceMenu") {
                 Menu {

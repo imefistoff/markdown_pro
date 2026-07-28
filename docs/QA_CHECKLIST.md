@@ -203,3 +203,4 @@ override pins both the app and the MCP server to one file and disables switching
       badge gone.
 - [ ] Switch to **Dev** → empty board, amber `DEV` pill, independent of Test.
 - [ ] Quit and relaunch → the app reopens in the last selected environment.
+- [ ] With GitHub sync connected (Prod), switch to Dev → sync target label clears and no sync runs; switch back to Prod → sync resumes.
