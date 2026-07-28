@@ -30,7 +30,7 @@
       var s = parseInt(el.dataset.sline, 10);
       var e = parseInt(el.dataset.eline, 10);
       var kind = null;
-      changes.ranges.forEach(function (r) {
+      (changes.ranges || []).forEach(function (r) {
         if (r.start <= e && r.end >= s) {
           kind = (kind === 'modified' || r.kind === 'modified') ? 'modified' : 'added';
         }

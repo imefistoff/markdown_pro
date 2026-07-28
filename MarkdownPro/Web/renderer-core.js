@@ -43,14 +43,16 @@
     var line = 1;
     tokens.forEach(function (token) {
       var lines = (token.raw.match(/\n/g) || []).length;
-      if (token.type === 'space') { line += lines; return; } // no rendered block
-      var end = Math.max(line, line + lines - 1);
+      var hasTrailingNewline = token.raw.endsWith('\n');
+      var physicalLines = lines + (hasTrailingNewline ? 0 : 1);
+      if (token.type === 'space') { line += physicalLines; return; } // no rendered block
+      var end = line + physicalLines - 1;
       var single = [token];
       single.links = tokens.links; // reference-style links live on the array
       html += '<div class="mdblock" data-sline="' + line + '" data-eline="' + end + '">'
             + marked.parser(single, { gfm: true })
             + '</div>';
-      line += lines;
+      line += physicalLines;
     });
     return html;
   }
