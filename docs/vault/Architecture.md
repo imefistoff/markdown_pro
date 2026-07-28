@@ -39,7 +39,7 @@ MarkdownPro.app ──polls PRAGMA data_version (1.5 s)──► markdownpro.sql
 - **Change pickup**: the app polls `PRAGMA data_version` every 1.5 s to notice MCP writes.
 - **Migrations**: bump `PRAGMA user_version` and add an ordered, **idempotent** migration step in `Database.swift` — both processes migrate on open.
 - **`db.transaction` is not reentrant**: anything called from inside a transaction must not open its own.
-- **DB location**: `~/Library/Application Support/MarkdownPro/markdownpro.sqlite`, overridable via `MARKDOWNPRO_DB`.
+- **DB location**: `~/Library/Application Support/MarkdownPro/markdownpro.sqlite` (prod), with `markdownpro-dev.sqlite` and `markdownpro-test.sqlite` selected by the one-line `active-environment` pointer file (missing/invalid → prod); overridable via `MARKDOWNPRO_DB` (which also disables switching).
 
 ## Renderer (`MarkdownPro/Web/`)
 Bundled marked 18 + mermaid 11 + highlight.js 11 (GitHub theme, light + dark) + `renderer.html` / `renderer-core.js` / `review-annotations.js`. Flattened into `Contents/Resources/`, so **file names must stay unique**. Fully offline; live-reloads ~1 s after a file changes.

@@ -49,5 +49,5 @@ cd mcp-server && swift build -c release      # binary: .build/release/markdownpr
 # Core package tests
 cd Core && swift test
 ```
-- DB location: `~/Library/Application Support/MarkdownPro/markdownpro.sqlite`; override with `MARKDOWNPRO_DB` (point it at a scratch file so the real board isn't polluted).
+- DB location: `~/Library/Application Support/MarkdownPro/markdownpro.sqlite` (prod), with `markdownpro-dev.sqlite` and `markdownpro-test.sqlite` selected by the one-line `active-environment` pointer file (missing/invalid → prod); override with `MARKDOWNPRO_DB` (point it at a scratch file so the real board isn't polluted, which also disables switching).
 - Building from a git worktree: pass `-derivedDataPath` explicitly — `xcodebuild` keys DerivedData by project path, so a bare `MarkdownPro-*` glob can launch a stale binary from the main checkout.

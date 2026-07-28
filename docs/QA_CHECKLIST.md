@@ -186,3 +186,20 @@ the items below are the live two-Mac GUI/network walk.
 - [ ] A document whose original file still exists on the peer relinks to it; one whose original is missing restores a managed copy.
 - [ ] Revoke/expire the token → sync surfaces a non-blocking "Sync failed" error and the app keeps working; reconnecting with a fresh token resumes.
 - [ ] Disconnect clears the token (Keychain) and stops syncing (stays off after relaunch); the repo is untouched.
+
+## §11 Environments (Prod / Dev / Test)
+
+Setup: launch the app normally — **no** `MARKDOWNPRO_DB` in the environment (that
+override pins both the app and the MCP server to one file and disables switching).
+
+- [ ] Launch (Prod) — existing projects present, no environment badge, toolbar
+      Environment menu shows a checkmark on **Prod**.
+- [ ] Switch to **Test** via the toolbar menu → board is empty, purple `TEST`
+      pill at the top of the sidebar.
+- [ ] In a running Claude Code session, ask Claude to create a task → it appears
+      in Test on the next poll, **without** restarting the session (the MCP
+      re-reads the pointer per call).
+- [ ] Switch back to **Prod** → original projects intact, Test data absent,
+      badge gone.
+- [ ] Switch to **Dev** → empty board, amber `DEV` pill, independent of Test.
+- [ ] Quit and relaunch → the app reopens in the last selected environment.
