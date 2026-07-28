@@ -28,4 +28,35 @@ final class EnvironmentTests: XCTestCase {
         XCTAssertEqual(try reopened.query("SELECT COUNT(*) AS n FROM t").first?.int("n"), 1)
         reopened.close()
     }
+
+    func testDbFileNames() {
+        XCTAssertEqual(Database.dbFileName(for: .prod), "markdownpro.sqlite")
+        XCTAssertEqual(Database.dbFileName(for: .dev), "markdownpro-dev.sqlite")
+        XCTAssertEqual(Database.dbFileName(for: .test), "markdownpro-test.sqlite")
+    }
+
+    func testMissingPointerDefaultsToProd() {
+        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch), .prod)
+    }
+
+    func testEmptyOrGarbagePointerDefaultsToProd() throws {
+        let pointer = scratch.appendingPathComponent("active-environment")
+        try Data("staging\n".utf8).write(to: pointer)
+        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch), .prod)
+        try Data("".utf8).write(to: pointer)
+        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch), .prod)
+    }
+
+    func testPointerToleratesSurroundingWhitespace() throws {
+        let pointer = scratch.appendingPathComponent("active-environment")
+        try Data("  dev\n".utf8).write(to: pointer)
+        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch), .dev)
+    }
+
+    func testSetActiveEnvironmentRoundTrips() throws {
+        for env in AppEnvironment.allCases {
+            try Database.setActiveEnvironment(env, supportDir: scratch)
+            XCTAssertEqual(Database.activeEnvironment(supportDir: scratch), env)
+        }
+    }
 }
