@@ -16,7 +16,6 @@ Vault home for this project. This note is the index — start here.
 - [[Architecture]] — three-process shape, shared SQLite, schema/migration rules
 - [[MCP Server]] — the `markdownpro-mcp` stdio server, tool catalog, attribution
 - [[Sync]] — GitHub-only sync (Spec B): transport, engine, Keychain token
-- [[Work Log]] — ongoing work & decisions
 
 ## Key repo documents
 - `CLAUDE.md` — working notes / conventions (source of truth for sharp edges)
@@ -35,10 +34,8 @@ Linear-style projects → tasks → subtasks, with priorities, labels, statuses,
 ## The reader
 Point **Documents → Add Folder** at wherever Claude writes markdown (e.g. `docs/samples`). GitHub-flavored markdown, mermaid diagrams, syntax highlighting (light + dark), **live reload** (~1 s after the file changes), relative images resolve against the file's folder. All renderer assets are bundled — the reader works fully offline.
 
-## Current state (as of 2026-07-23)
-- Branch `main` — **GitHub-only sync (Spec B) just merged** (`7b1bb52`). Latest fixes: on-demand adoption refresh, surfaced Keychain errors, guard against non-base64 contents (`d15f15d`). See [[Sync]].
-- Sync was deliberately **narrowed from folder+GitHub to GitHub-only**: `FolderTransport` removed, engine tests migrated to `GitHubTransport`.
-- Core is heavily tested (`Core/Tests/MarkdownProCoreTests` — repository, migrations, export/import, and the whole sync stack). The SwiftUI layer compiles only on a Mac.
+## Sync (shipped)
+GitHub-only sync (Spec B) — deliberately narrowed from an earlier folder+GitHub design: `FolderTransport` removed, engine tests migrated to `GitHubTransport`. Core is heavily tested (`Core/Tests/MarkdownProCoreTests` — repository, migrations, export/import, and the whole sync stack). The SwiftUI layer compiles only on a Mac. See [[Sync]].
 
 ## Build & test
 ```bash
