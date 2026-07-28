@@ -342,3 +342,28 @@ extension ReviewTests {
         XCTAssertThrowsError(try repo.submitForReview(taskId: taskId, path: "/tmp/n.md", kind: .note))
     }
 }
+
+extension ReviewTests {
+    // Each submit snapshots the round's file content for cross-round diff.
+    func testSubmitSnapshotsRoundContent() throws {
+        let path = NSTemporaryDirectory() + "cr-\(UUID().uuidString).md"
+        try "round one".write(toFile: path, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let docId = try repo.submitForReview(taskId: taskId, path: path)
+        XCTAssertEqual(try repo.roundContent(documentId: docId, round: 1), "round one")
+
+        try "round two changed".write(toFile: path, atomically: true, encoding: .utf8)
+        _ = try repo.submitForReview(taskId: taskId, path: path)   // round 2
+        XCTAssertEqual(try repo.roundContent(documentId: docId, round: 2), "round two changed")
+        XCTAssertEqual(try repo.roundContent(documentId: docId, round: 1), "round one",
+                       "earlier snapshot is preserved")
+        XCTAssertNil(try repo.roundContent(documentId: docId, round: 3))
+    }
+
+    // Unreadable file → no snapshot, no error (ReviewTests submits fake paths).
+    func testSnapshotSkippedWhenFileUnreadable() throws {
+        let docId = try repo.submitForReview(
+            taskId: taskId, path: "/tmp/mdpro-missing-\(UUID().uuidString).md")
+        XCTAssertNil(try repo.roundContent(documentId: docId, round: 1))
+    }
+}

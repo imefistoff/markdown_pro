@@ -571,6 +571,13 @@ public final class Repository {
         try db.query("SELECT * FROM documents WHERE id = ?", [.integer(id)]).first.map(linkedDocument(from:))
     }
 
+    /// The stored content snapshot for a document round, or nil if none.
+    /// Snapshots are device-local: captured by submitForReview, never synced.
+    public func roundContent(documentId: Int64, round: Int) throws -> String? {
+        try db.query("SELECT content FROM document_rounds WHERE document_id = ? AND round = ?",
+                     [.integer(documentId), .integer(Int64(round))]).first?.string("content")
+    }
+
     @discardableResult
     public func attachDocument(taskId: Int64?, projectId: Int64?, path: String, title: String?,
                                kind: DocumentKind = .note) throws -> Int64 {
@@ -697,6 +704,18 @@ public final class Repository {
                         ("state", .text("needs_review")), ("round", .integer(1))
                     ])
                 }
+            }
+            // Snapshot this round's content for cross-round diff (#29).
+            // Device-local: never recorded as an op. Best-effort — an
+            // unreadable file just means no diff for that round.
+            if let content = try? String(contentsOfFile: expanded, encoding: .utf8),
+               let round = try document(id: docId)?.round {
+                try db.execute("""
+                    INSERT INTO document_rounds (document_id, round, content, created_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(document_id, round) DO UPDATE SET
+                        content = excluded.content, created_at = excluded.created_at
+                    """, [.integer(docId), .integer(Int64(round)), .text(content), .text(now())])
             }
             // Supersede only settled proposals of the SAME kind at other paths, so an
             // approved spec is untouched when a plan is submitted for the same task.

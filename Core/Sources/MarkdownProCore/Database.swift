@@ -263,5 +263,21 @@ public enum Database {
                 try db.execute("PRAGMA user_version = 4")
             }
         }
+        if version < 5 {
+            try db.transaction {
+                // Per-round review snapshots (#29). Device-local — deliberately
+                // absent from SyncEntity/snapshotProjectContents.
+                try db.execute("""
+                    CREATE TABLE IF NOT EXISTS document_rounds (
+                        document_id INTEGER NOT NULL,
+                        round       INTEGER NOT NULL,
+                        content     TEXT    NOT NULL,
+                        created_at  TEXT    NOT NULL,
+                        PRIMARY KEY (document_id, round)
+                    )
+                    """)
+                try db.execute("PRAGMA user_version = 5")
+            }
+        }
     }
 }

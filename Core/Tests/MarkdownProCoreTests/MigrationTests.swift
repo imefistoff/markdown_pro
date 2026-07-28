@@ -67,9 +67,9 @@ final class MigrationTests: XCTestCase {
 
         // annotations table exists and is queryable.
         XCTAssertNoThrow(try db.query("SELECT COUNT(*) AS c FROM annotations"))
-        // Database.open migrates all the way to the latest version (now 4),
+        // Database.open migrates all the way to the latest version (now 5),
         // not just v2 — this test only cares that the v2 columns/table landed.
-        XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), 4)
+        XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), 5)
     }
 
     func testMigrationIsIdempotentAcrossReopens() throws {
@@ -94,9 +94,9 @@ final class MigrationTests: XCTestCase {
         }
         let taskCols = try db.query("PRAGMA table_info(tasks)").map { $0.string("name") }
         XCTAssertTrue(taskCols.contains("attention"))
-        // Database.open migrates all the way to the latest version (now 4),
+        // Database.open migrates all the way to the latest version (now 5),
         // not just v2 — this test only cares that the v2 columns/table landed.
-        XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), 4)
+        XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), 5)
     }
 
     func testMigrationV3AddsLaunchSchema() throws {
@@ -109,8 +109,8 @@ final class MigrationTests: XCTestCase {
         }
         // launch_templates table exists and is queryable.
         XCTAssertNoThrow(try db.query("SELECT COUNT(*) AS c FROM launch_templates"))
-        // Open migrates all the way to the latest version (now 4).
-        XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), 4)
+        // Open migrates all the way to the latest version (now 5).
+        XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), 5)
     }
 
     func testMigrationV3IsIdempotent() throws {
@@ -118,14 +118,14 @@ final class MigrationTests: XCTestCase {
         _ = try Database.open(path: path)
         XCTAssertNoThrow(try Database.open(path: path))   // second open must not throw
         let db = try Database.open(path: path)
-        XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), 4)
+        XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), 5)
     }
 
     func testV4AddsUUIDColumnsAndSyncTables() throws {
         let tdb = try TestDatabase()
         let db = tdb.repo.db
 
-        XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), 4)
+        XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), 5)
 
         for table in ["projects", "tasks", "subtasks", "labels", "documents", "annotations", "activity"] {
             let cols = try db.query("PRAGMA table_info(\(table))").map { $0.string("name") }
@@ -140,6 +140,19 @@ final class MigrationTests: XCTestCase {
         for expected in ["ops", "field_stamps", "tombstones", "sync_devices", "sync_blobs"] {
             XCTAssertTrue(tables.contains(expected), "missing table \(expected)")
         }
+    }
+
+    func testV5AddsDocumentRoundsTable() throws {
+        let tdb = try TestDatabase()
+        let db = tdb.repo.db
+        XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), 5)
+        try db.execute("""
+            INSERT INTO document_rounds (document_id, round, content, created_at)
+            VALUES (1, 1, 'body', '2026-01-01T00:00:00.000Z')
+            """)
+        XCTAssertEqual(try db.query(
+            "SELECT content FROM document_rounds WHERE document_id = 1 AND round = 1")
+            .first?.string("content"), "body")
     }
 
     func testV4BackfillsUUIDForExistingRows() throws {
@@ -163,7 +176,7 @@ final class MigrationTests: XCTestCase {
         let path = tdb.directory.appendingPathComponent("test.sqlite").path
         // Reopen the same file — migrate() runs again and must not throw or duplicate.
         let db2 = try Database.open(path: path)
-        XCTAssertEqual(try db2.query("PRAGMA user_version").first?.int("user_version"), 4)
+        XCTAssertEqual(try db2.query("PRAGMA user_version").first?.int("user_version"), 5)
         let uuidIndexes = try db2.query(
             "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_projects_uuid'")
         XCTAssertEqual(uuidIndexes.count, 1)
