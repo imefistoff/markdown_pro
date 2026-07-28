@@ -4,12 +4,15 @@ import MarkdownProCore
 /// Model Context Protocol server over stdio (newline-delimited JSON-RPC 2.0).
 /// Implemented by hand on Foundation only — no external dependencies.
 final class MCPServer {
-    private let repo: Repository
+    private var repo: Repository
+    private var repoPath: String
     private let stdout = FileHandle.standardOutput
     private let stderr = FileHandle.standardError
 
     init() throws {
-        repo = Repository(db: try Database.open())
+        let path = Database.defaultPath()
+        repo = Repository(db: try Database.open(path: path))
+        repoPath = path
     }
 
     func run() {
@@ -101,7 +104,23 @@ final class MCPServer {
         }
     }
 
+    /// The app switches environments by rewriting the active-environment
+    /// pointer. Re-resolve it on every tool call so the next request lands
+    /// in the same environment as the app — no server restart needed.
+    /// (Launching with MARKDOWNPRO_DB set pins the path, so this becomes
+    /// a no-op — deliberate, for automated testing.)
+    private func reopenIfEnvironmentChanged() throws {
+        let path = Database.defaultPath()
+        guard path != repoPath else { return }
+        let db = try Database.open(path: path) // open new before closing old
+        repo.db.close()
+        repo = Repository(db: db)
+        repoPath = path
+        log("switched db: \(path)")
+    }
+
     private func callTool(name: String, arguments args: [String: Any]) throws -> String {
+        try reopenIfEnvironmentChanged()
         switch name {
         case "list_projects":
             let projects = try repo.listProjects(includeArchived: bool(args, "include_archived") ?? false)
