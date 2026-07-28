@@ -633,6 +633,10 @@ public final class Repository {
                 try recordDelete(.document, uuid: uuid, projectId: projectId)
             }
             try db.execute("DELETE FROM documents WHERE id = ?", [.integer(id)])
+            // document_rounds is a device-local snapshot table (no FK, no sync
+            // op-log entry needed): clean it here so a reused rowid can't diff
+            // against a dead document's stale snapshot.
+            try db.execute("DELETE FROM document_rounds WHERE document_id = ?", [.integer(id)])
         }
     }
 

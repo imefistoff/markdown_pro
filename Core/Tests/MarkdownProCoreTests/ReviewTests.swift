@@ -360,6 +360,19 @@ extension ReviewTests {
         XCTAssertNil(try repo.roundContent(documentId: docId, round: 3))
     }
 
+    // removeDocument must also clean up document_rounds snapshots, or a
+    // deleted document's rowid can be reused and diff against stale content.
+    func testRemoveDocumentCleansRoundContent() throws {
+        let path = NSTemporaryDirectory() + "cr-\(UUID().uuidString).md"
+        try "round one".write(toFile: path, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let docId = try repo.submitForReview(taskId: taskId, path: path)
+        XCTAssertNotNil(try repo.roundContent(documentId: docId, round: 1))
+
+        try repo.removeDocument(id: docId)
+        XCTAssertNil(try repo.roundContent(documentId: docId, round: 1))
+    }
+
     // Unreadable file → no snapshot, no error (ReviewTests submits fake paths).
     func testSnapshotSkippedWhenFileUnreadable() throws {
         let docId = try repo.submitForReview(

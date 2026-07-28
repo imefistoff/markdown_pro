@@ -45,4 +45,16 @@ final class LineDiffTests: XCTestCase {
         XCTAssertEqual(c.ranges, [ChangedRange(startLine: 2, endLine: 2, kind: .modified),
                                   ChangedRange(startLine: 6, endLine: 6, kind: .added)])
     }
+    // Huge inputs must bail to .none rather than allocate a quadratic LCS
+    // matrix (2001 x 2001 ≈ 4M cells, just over the guard's threshold), while
+    // a normal-size diff in the same test still returns real ranges — proving
+    // the boundary isn't inverted.
+    func testHugeInputBailsToNoneButSmallInputStillDiffs() {
+        let oldLines = (0..<2001).map { "line \($0)" }.joined(separator: "\n")
+        let newLines = (0..<2001).map { $0 == 1000 ? "line 1000 changed" : "line \($0)" }.joined(separator: "\n")
+        XCTAssertEqual(diff(oldLines, newLines), .none, "huge input should bail out rather than diff")
+        XCTAssertEqual(diff("a\nb\nc", "a\nB\nc").ranges,
+                       [ChangedRange(startLine: 2, endLine: 2, kind: .modified)],
+                       "normal-size input should still produce real ranges")
+    }
 }

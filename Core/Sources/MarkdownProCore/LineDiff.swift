@@ -31,6 +31,10 @@ public enum LineDiff {
         let a = old.isEmpty ? [] : old.components(separatedBy: "\n")
         let b = new.isEmpty ? [] : new.components(separatedBy: "\n")
         let n = a.count, m = b.count
+        // Guard against quadratic LCS blowup on huge documents: bail to "no diff"
+        // rather than beachball the main thread (the disabled Changes toggle
+        // explains itself via its tooltip).
+        guard a.count * b.count <= 4_000_000 else { return .none }
         // lcs[i][j] = LCS length of a[i...] vs b[j...].
         var lcs = Array(repeating: Array(repeating: 0, count: m + 1), count: n + 1)
         if n > 0 && m > 0 {
