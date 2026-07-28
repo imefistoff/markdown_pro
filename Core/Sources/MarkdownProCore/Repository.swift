@@ -578,6 +578,17 @@ public final class Repository {
                      [.integer(documentId), .integer(Int64(round))]).first?.string("content")
     }
 
+    /// Changes for a document's current round vs the previous round's
+    /// snapshot, or `.none` when either snapshot is missing (round 1, or a
+    /// document submitted before snapshots existed — spec decision 5).
+    public func roundChanges(documentId: Int64) throws -> LineDiff.Changes {
+        guard let doc = try document(id: documentId), doc.round > 1,
+              let new = try roundContent(documentId: documentId, round: doc.round),
+              let old = try roundContent(documentId: documentId, round: doc.round - 1)
+        else { return .none }
+        return LineDiff.changes(old: old, new: new)
+    }
+
     @discardableResult
     public func attachDocument(taskId: Int64?, projectId: Int64?, path: String, title: String?,
                                kind: DocumentKind = .note) throws -> Int64 {

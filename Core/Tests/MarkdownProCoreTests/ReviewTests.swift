@@ -366,4 +366,19 @@ extension ReviewTests {
             taskId: taskId, path: "/tmp/mdpro-missing-\(UUID().uuidString).md")
         XCTAssertNil(try repo.roundContent(documentId: docId, round: 1))
     }
+
+    // roundChanges diffs the current round against the previous round
+    func testRoundChangesAcrossResubmit() throws {
+        let path = NSTemporaryDirectory() + "cr-\(UUID().uuidString).md"
+        try "a\nb\nc".write(toFile: path, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let docId = try repo.submitForReview(taskId: taskId, path: path)
+        XCTAssertEqual(try repo.roundChanges(documentId: docId), .none, "round 1 has no base")
+
+        try "a\nB\nc\nd".write(toFile: path, atomically: true, encoding: .utf8)
+        _ = try repo.submitForReview(taskId: taskId, path: path)   // round 2
+        let changes = try repo.roundChanges(documentId: docId)
+        XCTAssertEqual(changes.ranges, [ChangedRange(startLine: 2, endLine: 2, kind: .modified),
+                                        ChangedRange(startLine: 4, endLine: 4, kind: .added)])
+    }
 }
