@@ -348,6 +348,11 @@ final class Store: ObservableObject {
         return (try? repo.annotations(documentId: documentId)) ?? []
     }
 
+    func roundChanges(documentId: Int64) -> LineDiff.Changes {
+        guard let repo else { return .none }
+        return (try? repo.roundChanges(documentId: documentId)) ?? .none
+    }
+
     func addAnnotation(documentId: Int64, quote: String, prefix: String, suffix: String, comment: String) {
         perform { try $0.addAnnotation(documentId: documentId, quote: quote, prefix: prefix,
                                        suffix: suffix, comment: comment, author: "user") }

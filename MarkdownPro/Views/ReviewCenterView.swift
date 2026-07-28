@@ -90,6 +90,11 @@ private struct ReviewDocumentView: View {
     @State private var confirmReject = false
     @State private var confirmApproveWithComments = false
     @State private var navIndex = -1
+    @State private var roundChanges: LineDiff.Changes = .none
+    @State private var showChanges = false
+    @State private var changeIndex = -1
+    @State private var changeCount = 0
+    @State private var changeScrollSeq = 0
 
     private var currentRound: Int { item.document.round }
 
@@ -110,9 +115,13 @@ private struct ReviewDocumentView: View {
                 ReviewWebView(markdown: markdown,
                               baseURL: URL(fileURLWithPath: item.document.path).deletingLastPathComponent(),
                               annotations: currentComments,
+                              changes: showChanges ? roundChanges : nil,
+                              changeScrollSeq: changeScrollSeq,
+                              changeIndex: changeIndex,
                               onSelection: { if editingAnnotation == nil { pendingSelection = $0 } },
                               onAnnotationClicked: { scrollTarget = $0 },
-                              onAnchors: { anchored = $0 })
+                              onAnchors: { anchored = $0 },
+                              onChangeCount: { changeCount = $0 })
                 Divider()
                 verdictBar
             }
@@ -124,6 +133,7 @@ private struct ReviewDocumentView: View {
         // A resubmission bumps the round on the same document row; reload so
         // the rendered text can't go stale while this doc stays selected.
         .onChange(of: item.document.round) { _, _ in load() }
+        .onChange(of: showChanges) { _, _ in changeIndex = -1 }
         // Claude may resolve an annotation without resubmitting (round unchanged);
         // the poll refreshes reviewQueue, so reload annotations to drop the
         // resolved one from the panel while the doc stays open.
@@ -145,6 +155,10 @@ private struct ReviewDocumentView: View {
             ?? "⚠️ Could not read `\(item.document.path)`"
         annotations = store.annotations(documentId: item.document.id)
         navIndex = -1
+        roundChanges = store.roundChanges(documentId: item.document.id)
+        showChanges = false
+        changeIndex = -1
+        changeCount = 0
     }
 
     private func reloadAnnotations() {
@@ -186,6 +200,15 @@ private struct ReviewDocumentView: View {
         scrollTarget = list[navIndex].id
     }
 
+    // Cycle the active change and scroll the document to it (mirrors jump(_:),
+    // but drives the web view rather than the comments panel).
+    private func jumpChange(_ delta: Int) {
+        guard changeCount > 0 else { return }
+        changeIndex = changeIndex < 0 ? (delta > 0 ? 0 : changeCount - 1)
+                                      : (changeIndex + delta + changeCount) % changeCount
+        changeScrollSeq += 1
+    }
+
     @ViewBuilder private func activeBorder(_ id: Int64) -> some View {
         if navIndex >= 0, navAnnotations.indices.contains(navIndex), navAnnotations[navIndex].id == id {
             RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
@@ -204,6 +227,28 @@ private struct ReviewDocumentView: View {
                 Button { jump(1) } label: { Image(systemName: "chevron.right") }
                     .keyboardShortcut(.rightArrow, modifiers: .option)
                     .help("Next annotation (⌥→)")
+                Divider().frame(height: 14)
+            }
+            if currentRound >= 2 {
+                let hasDiff = !(roundChanges.ranges.isEmpty && roundChanges.removedAfter.isEmpty)
+                Toggle("Changes", isOn: $showChanges)
+                    .toggleStyle(.button)
+                    .disabled(!hasDiff)
+                    .help(hasDiff
+                          ? "Highlight changes since round \(currentRound - 1)"
+                          : "Nothing to compare with round \(currentRound - 1) — no snapshot (submitted before change tracking) or content unchanged")
+                    .accessibilityIdentifier("changesToggle")
+                if showChanges, changeCount > 0 {
+                    Button { jumpChange(-1) } label: { Image(systemName: "chevron.up") }
+                        .keyboardShortcut(.upArrow, modifiers: .option)
+                        .help("Previous change (⌥↑)")
+                    Text(changeIndex >= 0 ? "\(changeIndex + 1)/\(changeCount)" : "\(changeCount)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Button { jumpChange(1) } label: { Image(systemName: "chevron.down") }
+                        .keyboardShortcut(.downArrow, modifiers: .option)
+                        .help("Next change (⌥↓)")
+                }
                 Divider().frame(height: 14)
             }
             Text("\(currentComments.count) comment\(currentComments.count == 1 ? "" : "s") this round")

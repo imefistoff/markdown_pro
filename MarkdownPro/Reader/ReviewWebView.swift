@@ -17,9 +17,15 @@ struct ReviewWebView: NSViewRepresentable {
     let baseURL: URL?
     /// Current-round open annotations, painted as highlights.
     let annotations: [MarkdownProCore.Annotation]
+    /// Cross-round diff to decorate; nil when the Changes toggle is off.
+    let changes: LineDiff.Changes?
+    /// Bumped by the view each time it wants the document scrolled to `changeIndex`.
+    let changeScrollSeq: Int
+    let changeIndex: Int
     var onSelection: (ReviewSelection) -> Void
     var onAnnotationClicked: (Int64) -> Void
     var onAnchors: ([Int64: Bool]) -> Void
+    var onChangeCount: (Int) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -40,7 +46,8 @@ struct ReviewWebView: NSViewRepresentable {
 
     func updateNSView(_ webView: WKWebView, context: Context) {
         context.coordinator.parent = self
-        context.coordinator.push(markdown: markdown, baseURL: baseURL, annotations: annotations)
+        context.coordinator.push(markdown: markdown, baseURL: baseURL, annotations: annotations,
+                                  changes: changes, changeScrollSeq: changeScrollSeq, changeIndex: changeIndex)
     }
 
     static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
@@ -54,12 +61,15 @@ struct ReviewWebView: NSViewRepresentable {
         private var pageLoaded = false
         private var lastRendered: String?
         private var lastAnnotationsJSON: String?
+        private var lastChangesJSON: String?
+        private var lastChangeScrollSeq = 0
 
         init(_ parent: ReviewWebView) {
             self.parent = parent
         }
 
-        func push(markdown: String, baseURL: URL?, annotations: [MarkdownProCore.Annotation]) {
+        func push(markdown: String, baseURL: URL?, annotations: [MarkdownProCore.Annotation],
+                  changes: LineDiff.Changes?, changeScrollSeq: Int, changeIndex: Int) {
             guard pageLoaded, let webView else { return }
 
             // Render first so annotations anchor against the CURRENT DOM. Setting
@@ -85,11 +95,37 @@ struct ReviewWebView: NSViewRepresentable {
                     webView.evaluateJavaScript("window.setReviewAnnotations(\(json))")
                 }
             }
+
+            let changesJSON: String
+            if let changes {
+                let payload: [String: Any] = [
+                    "ranges": changes.ranges.map {
+                        ["start": $0.startLine, "end": $0.endLine,
+                         "kind": $0.kind == .modified ? "modified" : "added"]
+                    },
+                    "removedAfter": changes.removedAfter,
+                ]
+                let data = (try? JSONSerialization.data(withJSONObject: payload)) ?? Data("null".utf8)
+                changesJSON = String(decoding: data, as: UTF8.self)
+            } else {
+                changesJSON = "null"
+            }
+            if changesJSON != lastChangesJSON {
+                lastChangesJSON = changesJSON
+                webView.evaluateJavaScript("window.setReviewChanges(\(changesJSON))")
+            }
+            if changeScrollSeq != lastChangeScrollSeq {
+                lastChangeScrollSeq = changeScrollSeq
+                if changeIndex >= 0 {
+                    webView.evaluateJavaScript("window.scrollToChange(\(changeIndex))")
+                }
+            }
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             pageLoaded = true
-            push(markdown: parent.markdown, baseURL: parent.baseURL, annotations: parent.annotations)
+            push(markdown: parent.markdown, baseURL: parent.baseURL, annotations: parent.annotations,
+                 changes: parent.changes, changeScrollSeq: parent.changeScrollSeq, changeIndex: parent.changeIndex)
         }
 
         func userContentController(_ userContentController: WKUserContentController,
@@ -112,6 +148,8 @@ struct ReviewWebView: NSViewRepresentable {
                     if let id = Int64(key) { anchored[id] = value }
                 }
                 parent.onAnchors(anchored)
+            case "changeCount":
+                parent.onChangeCount(body["count"] as? Int ?? 0)
             default:
                 break
             }
