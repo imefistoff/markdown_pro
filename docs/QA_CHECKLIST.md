@@ -19,6 +19,10 @@ filing as a task in the app itself ;)
 
 - [ ] Select a project → board shows 5 columns (Backlog / Todo / In Progress / Done / Canceled) with counts.
 - [ ] **⌘N** (or +) → create a task with title, markdown description, priority, due date → card appears in the right column.
+- [ ] **+ in a column header** → inline title field opens at the top of that
+      column; Return files the task into that column and keeps the field open
+      for the next one; Escape (or clicking away) closes it without creating
+      an empty task.
 - [ ] **Drag a card** to another column → it moves, and the project progress % in the sidebar updates when it lands in Done.
 - [ ] Card shows: priority icon, labels, subtask progress (n/m), due date (red when overdue), doc count, `#id`.
 - [ ] Toggle to **list view** (toolbar segmented control) → same tasks grouped by status; right-click a row → move / delete works.

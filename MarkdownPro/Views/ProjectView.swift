@@ -28,7 +28,7 @@ struct ProjectView: View {
             header
             Divider()
             if viewMode == "board" {
-                BoardView(tasks: tasks, onSelect: { selectedTask = $0 })
+                BoardView(tasks: tasks, projectId: project.id, onSelect: { selectedTask = $0 })
             } else {
                 TaskListView(tasks: tasks, onSelect: { selectedTask = $0 })
             }
@@ -99,6 +99,7 @@ struct ProjectView: View {
 struct BoardView: View {
     @EnvironmentObject private var store: Store
     let tasks: [TaskItem]
+    let projectId: Int64
     let onSelect: (TaskItem) -> Void
 
     /// Set synchronously when a drag starts so drops can apply without
@@ -111,6 +112,7 @@ struct BoardView: View {
                 ForEach(TaskStatus.boardColumns) { status in
                     BoardColumn(status: status,
                                 tasks: tasks.filter { $0.status == status },
+                                projectId: projectId,
                                 draggingTaskId: $draggingTaskId,
                                 onSelect: onSelect)
                 }
@@ -125,10 +127,14 @@ struct BoardColumn: View {
     @EnvironmentObject private var store: Store
     let status: TaskStatus
     let tasks: [TaskItem]
+    let projectId: Int64
     @Binding var draggingTaskId: Int64?
     let onSelect: (TaskItem) -> Void
 
     @State private var isTargeted = false
+    @State private var draftTitle = ""
+    @State private var composing = false
+    @FocusState private var composerFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -141,11 +147,23 @@ struct BoardColumn: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
+                Button {
+                    composing = true
+                    composerFocused = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("New task in \(status.displayName)")
+                .accessibilityIdentifier("addTaskButton-\(status.rawValue)")
             }
             .padding(.horizontal, 4)
 
             ScrollView {
                 LazyVStack(spacing: 8) {
+                    if composing { composer }
                     ForEach(tasks) { task in
                         TaskCardView(task: task)
                             .onTapGesture { onSelect(task) }
@@ -158,10 +176,13 @@ struct BoardColumn: View {
                 .padding(2)
             }
             .frame(maxHeight: .infinity)
+            // Identifier sits on the scroll region, not the whole column: a
+            // container-level identifier overrides its header children's own
+            // (the + button), while a nested scroll view scopes them.
+            .accessibilityIdentifier("column-\(status.rawValue)")
         }
         .padding(8)
         .frame(width: 264)
-        .accessibilityIdentifier("column-\(status.rawValue)")
         .frame(maxHeight: .infinity, alignment: .top)
         .background(
             RoundedRectangle(cornerRadius: 10)
@@ -186,6 +207,43 @@ struct BoardColumn: View {
             }
             return true
         }
+    }
+
+    /// Title-only inline composer: the fast path for filling a column.
+    /// Return files the task and keeps the field open for the next one;
+    /// Escape (or leaving it empty) closes it. Anything richer — details,
+    /// priority, due date — is what the ⌘N sheet is for.
+    private var composer: some View {
+        TextField("Task title", text: $draftTitle)
+            .textFieldStyle(.plain)
+            .font(.callout)
+            .focused($composerFocused)
+            .onSubmit(createDraft)
+            .onExitCommand { closeComposer() }
+            .onChange(of: composerFocused) { _, focused in
+                if !focused { closeComposer() }
+            }
+            .accessibilityIdentifier("columnComposer-\(status.rawValue)")
+            .padding(8)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color(nsColor: .controlBackgroundColor))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 1))
+            )
+    }
+
+    private func createDraft() {
+        let trimmed = draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return closeComposer() }
+        store.createTask(projectId: projectId, title: trimmed, details: "",
+                         status: status, priority: .none, dueDate: nil)
+        draftTitle = ""
+        composerFocused = true
+    }
+
+    private func closeComposer() {
+        draftTitle = ""
+        composing = false
     }
 }
 
