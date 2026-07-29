@@ -343,11 +343,12 @@ final class Store: ObservableObject {
     // MARK: - Tasks
 
     func createTask(projectId: Int64, title: String, details: String,
-                    status: TaskStatus, priority: TaskPriority, dueDate: Date?) {
+                    status: TaskStatus, priority: TaskPriority, dueDate: Date?,
+                    labels: [String] = []) {
         perform {
             try $0.createTask(projectId: projectId, title: title, details: details,
                               status: status, priority: priority,
-                              dueDate: dueDate.map(DateCoding.encodeDay))
+                              dueDate: dueDate.map(DateCoding.encodeDay), labels: labels)
         }
     }
 
@@ -382,7 +383,7 @@ final class Store: ObservableObject {
         perform { try $0.deleteSubtask(id: id) }
     }
 
-    func addLabel(taskId: Int64, name: String, color: String = "#8B5CF6") {
+    func addLabel(taskId: Int64, name: String, color: String? = nil) {
         perform { try $0.addLabel(taskId: taskId, name: name, color: color) }
     }
 

@@ -414,6 +414,7 @@ struct NewTaskSheet: View {
     @State private var priority: TaskPriority = .none
     @State private var hasDueDate = false
     @State private var dueDate = Date()
+    @State private var labels: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -456,6 +457,9 @@ struct NewTaskSheet: View {
                         .labelsHidden()
                 }
             }
+            LabelField(labels: labels,
+                       onAdd: { labels.append($0) },
+                       onRemove: { name in labels.removeAll { $0 == name } })
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
@@ -474,7 +478,7 @@ struct NewTaskSheet: View {
         guard !trimmed.isEmpty else { return }
         store.createTask(projectId: projectId, title: trimmed, details: details,
                          status: status, priority: priority,
-                         dueDate: hasDueDate ? dueDate : nil)
+                         dueDate: hasDueDate ? dueDate : nil, labels: labels)
         dismiss()
     }
 }

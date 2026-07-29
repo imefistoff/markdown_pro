@@ -27,6 +27,13 @@ filing as a task in the app itself ;)
 - [ ] Card shows: priority icon, labels, subtask progress (n/m), due date (red when overdue), doc count, `#id`.
 - [ ] Toggle to **list view** (toolbar segmented control) → same tasks grouped by status; right-click a row → move / delete works.
 - [ ] Label **filter menu** appears once tasks have labels and filters the board.
+- [ ] **Tags in the create dialog**: the tag icon browses the built-in
+      vocabulary (bug, feature, spec, core, ui, mcp, sync …) plus the board's
+      own tags; typing filters them with prefix matches first; Return accepts a
+      brand-new tag. Created task carries them, and a built-in tag gets its
+      catalogue colour (bug red, feature green) rather than the generic purple.
+- [ ] Same picker in **task detail** writes through immediately; right-click a
+      chip → Remove tag.
 
 ## 4 · Task detail (click a card)
 

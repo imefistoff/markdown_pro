@@ -118,6 +118,21 @@ final class RepositoryTests: XCTestCase {
         XCTAssertEqual(Set(filtered), Set([t1, t2]))
     }
 
+    // A tag from the built-in vocabulary gets its catalogue colour without the
+    // caller naming one, so the same tag looks the same everywhere it is added.
+    func testLabelColourComesFromTheCatalogue() throws {
+        let p = try repo.createProject(name: "P")
+        let t = try repo.createTask(projectId: p, title: "T", labels: ["bug", "made-up-tag"])
+        let byName = Dictionary(uniqueKeysWithValues: try repo.listLabels().map { ($0.name, $0.color) })
+        XCTAssertEqual(byName["bug"], LabelCatalog.color(for: "bug"))
+        XCTAssertEqual(byName["made-up-tag"], LabelCatalog.defaultColor)
+
+        // An explicit colour still wins — the catalogue is a default, not a rule.
+        let t2 = try repo.createTask(projectId: p, title: "T2")
+        try repo.addLabel(taskId: t2, name: "brand-new", color: "#123456")
+        XCTAssertEqual(try repo.listLabels().first { $0.name == "brand-new" }?.color, "#123456")
+    }
+
     // §5 — completions-by-day includes today's Done move, excludes an old one
     func testCompletionsByDayWindow() throws {
         let p = try repo.createProject(name: "P")

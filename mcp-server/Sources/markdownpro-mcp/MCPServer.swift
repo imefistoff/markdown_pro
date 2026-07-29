@@ -246,7 +246,7 @@ final class MCPServer {
             let id = try requireInt(args, "task_id")
             let labelName = try requireString(args, "name")
             guard try repo.getTask(id: id) != nil else { throw ToolError.notFound("task \(id)") }
-            try repo.addLabel(taskId: id, name: labelName, color: string(args, "color") ?? "#8B5CF6")
+            try repo.addLabel(taskId: id, name: labelName, color: string(args, "color"))
             return jsonText(["message": "Label “\(labelName)” added to task \(id)"])
 
         case "submit_for_review":
