@@ -89,6 +89,8 @@ private struct ReviewDocumentView: View {
     @State private var scrollTarget: Int64?
     @State private var confirmReject = false
     @State private var confirmApproveWithComments = false
+    @State private var confirmDiscard = false
+    @State private var fileMissing = false
     @State private var navIndex = -1
     @State private var roundChanges: LineDiff.Changes = .none
     @State private var showChanges = false
@@ -112,6 +114,7 @@ private struct ReviewDocumentView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
+                if fileMissing { missingFileBanner }
                 ReviewWebView(markdown: markdown,
                               baseURL: URL(fileURLWithPath: item.document.path).deletingLastPathComponent(),
                               annotations: currentComments,
@@ -148,11 +151,43 @@ private struct ReviewDocumentView: View {
         } message: {
             Text("Claude sees them via get_review_feedback but no changes are requested.")
         }
+        .confirmationDialog("Discard this document from review?", isPresented: $confirmDiscard) {
+            Button("Discard — delete the review entry", role: .destructive) { discard() }
+        } message: {
+            Text("Removes the document\(annotations.isEmpty ? "" : " and its \(annotations.count) comment\(annotations.count == 1 ? "" : "s")") "
+                 + "from Markdown Pro without a verdict. The file on disk is not touched. Cannot be undone.")
+        }
+    }
+
+    /// A proposal whose file is gone (deleted worktree, moved repo) can't be
+    /// meaningfully approved or rejected — point at Discard instead (#51).
+    private var missingFileBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("This document’s file is missing")
+                    .font(.callout.weight(.medium))
+                Text(item.document.path)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+            }
+            Spacer()
+            Button("Discard…", role: .destructive) { confirmDiscard = true }
+                .accessibilityIdentifier("discardBannerButton")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color.orange.opacity(0.12))
     }
 
     private func load() {
         markdown = (try? String(contentsOfFile: item.document.path, encoding: .utf8))
             ?? "⚠️ Could not read `\(item.document.path)`"
+        fileMissing = !FileManager.default.fileExists(atPath: item.document.path)
         annotations = store.annotations(documentId: item.document.id)
         navIndex = -1
         roundChanges = store.roundChanges(documentId: item.document.id)
@@ -188,6 +223,13 @@ private struct ReviewDocumentView: View {
 
     private func verdict(_ v: Repository.ReviewVerdict) {
         store.applyVerdict(v, documentId: item.document.id)
+        onVerdict()
+    }
+
+    /// Drop the document out of the queue entirely — the escape hatch for a
+    /// proposal no verdict fits. Advances like a verdict does.
+    private func discard() {
+        store.removeDocument(id: item.document.id)
         onVerdict()
     }
 
@@ -255,6 +297,9 @@ private struct ReviewDocumentView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
+            Button { confirmDiscard = true } label: { Image(systemName: "trash") }
+                .help("Discard — remove this document from review without a verdict")
+                .accessibilityIdentifier("discardButton")
             Button("Reject") { confirmReject = true }
                 .accessibilityIdentifier("rejectButton")
             Button("Request Changes") { verdict(.requestChanges) }

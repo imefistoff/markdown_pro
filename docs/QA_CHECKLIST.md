@@ -102,6 +102,13 @@ Task 4 of the review-center plan for the JSON-RPC lines).
       (user verdicts, claude submissions/resolutions).
 - [ ] Plain reader (Documents section) still renders and never shows the
       comment button.
+- [ ] A proposal whose file was deleted shows the amber "file is missing"
+      banner with a Discard button; the trash button in the verdict bar
+      offers the same action for any proposal.
+- [ ] Discard asks for confirmation, then drops the document from the
+      queue, clears the task's "Needs review" chip, and logs a
+      "discarded … without a verdict" activity entry. The file on disk
+      (when it exists) is untouched.
 
 ## §9 Export / import
 

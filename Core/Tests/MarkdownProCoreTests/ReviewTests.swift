@@ -394,4 +394,46 @@ extension ReviewTests {
         XCTAssertEqual(changes.ranges, [ChangedRange(startLine: 2, endLine: 2, kind: .modified),
                                         ChangedRange(startLine: 4, endLine: 4, kind: .added)])
     }
+
+    // MARK: Discarding a proposal (#51)
+
+    // A proposal whose file vanished (deleted worktree) has no valid verdict:
+    // discarding it must drop it from the queue AND unflag its task, or the
+    // task is left wearing a "Needs review" chip that points at nothing.
+    func testRemoveDocumentClearsReviewAttention() throws {
+        let docId = try repo.submitForReview(taskId: taskId, path: "/tmp/gone-\(UUID().uuidString).md",
+                                             title: "Vanished spec")
+        XCTAssertEqual(try repo.getTask(id: taskId)!.task.attention, .needsReview)
+
+        try repo.removeDocument(id: docId, actor: "user")
+
+        XCTAssertNil(try repo.getTask(id: taskId)!.task.attention)
+        XCTAssertTrue(try repo.reviewQueue().isEmpty)
+        XCTAssertTrue(try repo.getTask(id: taskId)!.activity
+            .contains { $0.actor == "user" && $0.message.contains("discarded") })
+    }
+
+    // Discarding one of two pending proposals must not unflag the task —
+    // the other one still needs a verdict.
+    func testRemoveDocumentKeepsAttentionWhileAnotherProposalPends() throws {
+        let staleId = try repo.submitForReview(taskId: taskId, path: "/tmp/stale-\(UUID().uuidString).md")
+        _ = try repo.submitForReview(taskId: taskId, path: "/tmp/live-\(UUID().uuidString).md")
+
+        try repo.removeDocument(id: staleId, actor: "user")
+
+        XCTAssertEqual(try repo.getTask(id: taskId)!.task.attention, .needsReview)
+        XCTAssertEqual(try repo.reviewQueue().count, 1)
+    }
+
+    // A settled document carries no attention of its own: removing it must
+    // leave whatever flag the task is wearing (e.g. ready-to-execute) alone.
+    func testRemoveDocumentLeavesUnrelatedAttentionAlone() throws {
+        let docId = try repo.submitForReview(taskId: taskId, path: "/tmp/approved-\(UUID().uuidString).md")
+        try repo.applyVerdict(.approve, documentId: docId)
+        XCTAssertEqual(try repo.getTask(id: taskId)!.task.attention, .readyToExecute)
+
+        try repo.removeDocument(id: docId, actor: "user")
+
+        XCTAssertEqual(try repo.getTask(id: taskId)!.task.attention, .readyToExecute)
+    }
 }
