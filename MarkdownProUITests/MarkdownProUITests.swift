@@ -5,13 +5,28 @@ import XCTest
 /// never touches the user's real board, and gets the seeded first-run data.
 final class MarkdownProUITests: XCTestCase {
     private var app: XCUIApplication!
+    private var dbPath = ""
 
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        let scratch = (NSTemporaryDirectory() as NSString)
+        dbPath = (NSTemporaryDirectory() as NSString)
             .appendingPathComponent("mdpro-uitest-\(UUID().uuidString).sqlite")
-        app.launchEnvironment["MARKDOWNPRO_DB"] = scratch
+        app.launchEnvironment["MARKDOWNPRO_DB"] = dbPath
+        app.launch()
+    }
+
+    /// Runs SQL against the app's scratch database. Used to set up state the UI
+    /// can't reach (the repo path is chosen through an NSOpenPanel, which
+    /// XCUITest can't drive). Relaunches the app so it re-reads the change.
+    private func patchDatabaseAndRelaunch(_ sql: String) throws {
+        app.terminate()
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+        p.arguments = [dbPath, sql]
+        try p.run()
+        p.waitUntilExit()
+        XCTAssertEqual(p.terminationStatus, 0, "sqlite3 failed for: \(sql)")
         app.launch()
     }
 
@@ -123,6 +138,32 @@ final class MarkdownProUITests: XCTestCase {
         // The composer stays open for a second task — the point of the feature.
         XCTAssertTrue(el("columnComposer-in_progress").exists,
                       "composer should stay open after creating a task")
+    }
+
+    // §10 — any task can open a session, with no approved document involved.
+    func testStartSessionFromTaskDetail() throws {
+        try patchDatabaseAndRelaunch("UPDATE projects SET repo_path = '/tmp/mdpro-fake-repo';")
+        try selectProjectAndWaitForBoard("Getting Started")
+
+        let card = el("taskCard-Drag this card to Done")
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        card.click()
+
+        let start = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'startSessionButton-'")).firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 8),
+                      "task detail should offer Start session for a task with no approved document")
+        start.click()
+
+        XCTAssertTrue(app.staticTexts["Start a session on this task"].waitForExistence(timeout: 8),
+                      "the launch confirm sheet should open")
+        // The composed script is always shown before anything runs.
+        let sheetText = app.staticTexts.allElementsBoundByIndex
+            .compactMap { $0.value as? String }
+            .joined(separator: "\n")
+        XCTAssertTrue(sheetText.contains("--permission-mode plan"),
+                      "a discussion session must open in plan mode; got:\n\(sheetText)")
+        XCTAssertTrue(sheetText.contains("/tmp/mdpro-fake-repo"),
+                      "the script should cd into the project repo")
     }
 
     // In-app appearance control is present in the toolbar.

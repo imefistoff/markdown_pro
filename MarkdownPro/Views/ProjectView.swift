@@ -314,7 +314,9 @@ struct TaskCardView: View {
         .contentShape(RoundedRectangle(cornerRadius: 8))
         .accessibilityIdentifier("taskCard-\(task.title)")
         .contextMenu {
+            StartSessionButton(task: task)
             if task.attention == .executing {
+                Divider()
                 Button("Cancel execution") { store.cancelExecution(taskId: task.id) }
             }
         }

@@ -976,11 +976,13 @@ public final class Repository {
         }
         var specPrompt = LaunchTemplates.defaultSpecPrompt
         var planPrompt = LaunchTemplates.defaultPlanPrompt
+        var discussPrompt = LaunchTemplates.defaultDiscussPrompt
         for t in try db.query("SELECT doc_kind, command FROM launch_templates WHERE project_id = ?",
                               [.integer(projectId)]) {
             switch t.string("doc_kind") {
             case "spec": specPrompt = t.string("command")
             case "plan": planPrompt = t.string("command")
+            case Self.discussTemplateKey: discussPrompt = t.string("command")
             default: break
             }
         }
@@ -991,8 +993,14 @@ public final class Repository {
             permissionPreset: PermissionPreset(rawValue: row.string("permission_preset")) ?? .acceptEdits,
             useWorktree: row.bool("use_worktree"),
             specPrompt: specPrompt,
-            planPrompt: planPrompt)
+            planPrompt: planPrompt,
+            discussPrompt: discussPrompt)
     }
+
+    /// `launch_templates.doc_kind` for the document-free discussion prompt.
+    /// Not a `DocumentKind` — the column is plain TEXT and a discussion has no
+    /// document, so it gets its own key rather than a fake document kind.
+    static let discussTemplateKey = "discuss"
 
     public func setProjectLaunchSettings(_ s: ProjectLaunchSettings) throws {
         try db.transaction {
@@ -1002,25 +1010,27 @@ public final class Repository {
                 """,
                 [s.repoPath.map { .text($0) } ?? .null, .text(s.permissionPreset.rawValue),
                  .integer(s.useWorktree ? 1 : 0), .text(now()), .integer(s.projectId)])
-            try upsertLaunchTemplate(projectId: s.projectId, kind: .spec,
+            try upsertLaunchTemplate(projectId: s.projectId, key: DocumentKind.spec.rawValue,
                                      prompt: s.specPrompt, default: LaunchTemplates.defaultSpecPrompt)
-            try upsertLaunchTemplate(projectId: s.projectId, kind: .plan,
+            try upsertLaunchTemplate(projectId: s.projectId, key: DocumentKind.plan.rawValue,
                                      prompt: s.planPrompt, default: LaunchTemplates.defaultPlanPrompt)
+            try upsertLaunchTemplate(projectId: s.projectId, key: Self.discussTemplateKey,
+                                     prompt: s.discussPrompt, default: LaunchTemplates.defaultDiscussPrompt)
         }
     }
 
     /// A row exists only when a template differs from its built-in default;
     /// resetting to the default removes the row.
-    private func upsertLaunchTemplate(projectId: Int64, kind: DocumentKind,
+    private func upsertLaunchTemplate(projectId: Int64, key: String,
                                       prompt: String, default def: String) throws {
         if prompt == def {
             try db.execute("DELETE FROM launch_templates WHERE project_id = ? AND doc_kind = ?",
-                           [.integer(projectId), .text(kind.rawValue)])
+                           [.integer(projectId), .text(key)])
         } else {
             try db.execute("""
                 INSERT INTO launch_templates (project_id, doc_kind, command) VALUES (?, ?, ?)
                 ON CONFLICT(project_id, doc_kind) DO UPDATE SET command = excluded.command
-                """, [.integer(projectId), .text(kind.rawValue), .text(prompt)])
+                """, [.integer(projectId), .text(key), .text(prompt)])
         }
     }
 
@@ -1041,12 +1051,11 @@ public final class Repository {
 
     /// Records that a Claude Code session was launched: attention → executing,
     /// plus an activity row. `TaskAttention.executing` finally gains a writer.
-    public func recordLaunch(taskId: Int64, kind: DocumentKind, actor: String = "user") throws {
+    public func recordLaunch(taskId: Int64, purpose: LaunchPurpose, actor: String = "user") throws {
         try db.transaction {
             try setAttentionColumn(taskId: taskId, TaskAttention.executing.rawValue)
-            let what = (kind == .spec) ? "planning" : "execution"
             try logActivity(taskId: taskId, actor: actor, kind: "launch",
-                            message: "launched a Claude Code \(what) session")
+                            message: "launched a Claude Code \(purpose.displayName) session")
         }
     }
 

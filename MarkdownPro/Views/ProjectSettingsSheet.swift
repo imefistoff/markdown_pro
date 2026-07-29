@@ -76,6 +76,10 @@ struct ProjectSettingsSheet: View {
                                  isDefault: s.wrappedValue.planPrompt == LaunchTemplates.defaultPlanPrompt) {
                     s.wrappedValue.planPrompt = LaunchTemplates.defaultPlanPrompt
                 }
+                templateSection("Session prompt (any task, no document)", text: s.discussPrompt,
+                                 isDefault: s.wrappedValue.discussPrompt == LaunchTemplates.defaultDiscussPrompt) {
+                    s.wrappedValue.discussPrompt = LaunchTemplates.defaultDiscussPrompt
+                }
             }
             .padding(16)
         }

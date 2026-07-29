@@ -464,12 +464,27 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Compose a document-free session on the task itself — available for any
+    /// task, whatever its status or attention. Plan mode, so it opens as a
+    /// conversation rather than an execution.
+    func beginDiscussion(task: TaskItem) {
+        guard let repo else { return }
+        do {
+            let settings = try repo.projectLaunchSettings(task.projectId)
+            let script = try LaunchScriptBuilder.discussionScript(task: task, settings: settings)
+            activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
+                                                warpAvailable: WarpLauncher.isAvailable))
+        } catch {
+            errorMessage = "\(error)"
+        }
+    }
+
     /// Run the composed script and record the launch (attention → executing).
     func confirmLaunch(_ request: LaunchRequest) {
         guard let repo else { return }
         do {
             try launcher.launch(request.script)
-            try repo.recordLaunch(taskId: request.script.taskId, kind: request.script.kind)
+            try repo.recordLaunch(taskId: request.script.taskId, purpose: request.script.purpose)
             activeSheet = nil
             refresh()
         } catch {
