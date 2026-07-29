@@ -497,8 +497,11 @@ public final class Repository {
     /// (`BEGIN IMMEDIATE`) is not reentrant. When called standalone it is no
     /// more or less atomic than before; when called from a caller's
     /// transaction, the ops commit with it.
+    /// `color` nil ⇒ the built-in catalogue colour for that tag (falling back to
+    /// `LabelCatalog.defaultColor`), so a tag looks the same wherever it's added.
     @discardableResult
-    public func addLabel(taskId: Int64, name: String, color: String = "#8B5CF6") throws -> Int64 {
+    public func addLabel(taskId: Int64, name: String, color: String? = nil) throws -> Int64 {
+        let color = color ?? LabelCatalog.color(for: name)
         let existing = try db.query("SELECT id, uuid FROM labels WHERE name = ? COLLATE NOCASE", [.text(name)]).first
         let labelId: Int64
         let labelUUID: String

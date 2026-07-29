@@ -12,7 +12,6 @@ struct TaskDetailView: View {
     @State private var title = ""
     @State private var details = ""
     @State private var newSubtask = ""
-    @State private var newLabel = ""
     @State private var newNote = ""
     @State private var attachments: [URL] = []
     @State private var preview: AttachmentPreview?
@@ -112,29 +111,20 @@ struct TaskDetailView: View {
                         LaunchButton(task: detail.task, closeEnclosingSheet: dismiss)
                     }
 
-                    // Labels
-                    HStack(spacing: 6) {
-                        ForEach(detail.task.labels) { label in
-                            LabelChip(label: label)
-                                .contextMenu {
-                                    Button("Remove label") {
-                                        store.removeLabel(taskId: taskId, labelId: label.id)
-                                        reload()
-                                    }
-                                }
-                        }
-                        TextField("+ label", text: $newLabel)
-                            .textFieldStyle(.plain)
-                            .font(.caption)
-                            .frame(width: 80)
-                            .onSubmit {
-                                let name = newLabel.trimmingCharacters(in: .whitespaces)
-                                guard !name.isEmpty else { return }
-                                store.addLabel(taskId: taskId, name: name)
-                                newLabel = ""
-                                reload()
-                            }
-                    }
+                    // Tags — same picker as the new-task sheet, writing through.
+                    LabelField(
+                        labels: detail.task.labels.map(\.name),
+                        onAdd: { name in
+                            store.addLabel(taskId: taskId, name: name)
+                            reload()
+                        },
+                        onRemove: { name in
+                            guard let label = detail.task.labels
+                                .first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame })
+                            else { return }
+                            store.removeLabel(taskId: taskId, labelId: label.id)
+                            reload()
+                        })
 
                     // Description
                     section("Description") {

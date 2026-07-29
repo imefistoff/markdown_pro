@@ -166,6 +166,39 @@ final class MarkdownProUITests: XCTestCase {
                       "the script should cd into the project repo")
     }
 
+    // §3 — tags are typeable in the create-task dialog (they used to be
+    // reachable only through the MCP server).
+    func testNewTaskDialogAcceptsTags() throws {
+        try selectProjectAndWaitForBoard("Getting Started")
+        app.typeKey("n", modifierFlags: .command)
+
+        let title = app.textFields["Task title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 6), "new-task sheet should open")
+        title.click()
+        title.typeText("Tagged task")
+
+        let tagField = el("labelField")
+        XCTAssertTrue(tagField.waitForExistence(timeout: 4), "the dialog should offer a tag field")
+        tagField.click()
+        tagField.typeText("bu")
+        // Typing offers the built-in vocabulary; clicking a suggestion applies it.
+        let suggestion = el("labelSuggestion-bug")
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 4), "typing 'bu' should suggest 'bug'")
+        suggestion.click()
+        // A tag nobody has used before is still allowed.
+        tagField.typeText("brand-new-tag\n")
+
+        app.buttons["Create Task"].firstMatch.click()
+
+        let card = el("taskCard-Tagged task")
+        XCTAssertTrue(card.waitForExistence(timeout: 8), "task should be created")
+        card.click()
+        XCTAssertTrue(app.staticTexts["bug"].waitForExistence(timeout: 6),
+                      "the picked tag should be on the task")
+        XCTAssertTrue(app.staticTexts["brand-new-tag"].exists,
+                      "the freely-typed tag should be on the task too")
+    }
+
     // In-app appearance control is present in the toolbar.
     func testAppearanceControlPresent() {
         XCTAssertTrue(el("appearanceMenu").waitForExistence(timeout: 15),
