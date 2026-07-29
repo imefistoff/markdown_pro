@@ -47,6 +47,16 @@ public enum LaunchTemplates {
         "This is MarkdownPro task {task_id} — {task_title}. Call add_progress_note " +
         "as each task lands; call submit_for_review with the final report when done."
 
+    /// The "just open a session on this task" prompt: no document, so the task
+    /// itself is the brief. Brainstorming first, because a bare task is exactly
+    /// the case where the requirements aren't pinned down yet.
+    public static let defaultDiscussPrompt =
+        "MarkdownPro task {task_id} in project {project} — “{task_title}” " +
+        "({status}, {priority} priority).\n\n{task_details}\n\n" +
+        "Use the superpowers:brainstorming skill to work through this with me " +
+        "before writing any code. Keep the task current with add_progress_note " +
+        "and update_task as we go."
+
     public static func defaultPrompt(for kind: DocumentKind) -> String? {
         switch kind {
         case .spec: return defaultSpecPrompt
@@ -67,6 +77,8 @@ public struct ProjectLaunchSettings: Sendable, Equatable {
     public var useWorktree: Bool
     public var specPrompt: String
     public var planPrompt: String
+    /// Prompt for a document-free session opened on the task itself.
+    public var discussPrompt: String
 
     public init(projectId: Int64,
                 projectName: String,
@@ -74,7 +86,8 @@ public struct ProjectLaunchSettings: Sendable, Equatable {
                 permissionPreset: PermissionPreset = .acceptEdits,
                 useWorktree: Bool = true,
                 specPrompt: String = LaunchTemplates.defaultSpecPrompt,
-                planPrompt: String = LaunchTemplates.defaultPlanPrompt) {
+                planPrompt: String = LaunchTemplates.defaultPlanPrompt,
+                discussPrompt: String = LaunchTemplates.defaultDiscussPrompt) {
         self.projectId = projectId
         self.projectName = projectName
         self.repoPath = repoPath
@@ -82,6 +95,7 @@ public struct ProjectLaunchSettings: Sendable, Equatable {
         self.useWorktree = useWorktree
         self.specPrompt = specPrompt
         self.planPrompt = planPrompt
+        self.discussPrompt = discussPrompt
     }
 
     public func prompt(for kind: DocumentKind) -> String? {

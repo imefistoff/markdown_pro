@@ -9,13 +9,17 @@ struct LaunchButton: View {
     @EnvironmentObject private var store: Store
     let task: TaskItem
     var compact = false
+    /// Set when this button lives inside another sheet — see `presentSheet`.
+    var closeEnclosingSheet: DismissAction?
 
     var body: some View {
         if task.attention == .readyToExecute, task.launchKind != nil {
             let hasRepo = store.launchableProjects.contains(task.projectId)
             Button {
-                if hasRepo { store.beginLaunch(task: task) }
-                else { store.activeSheet = .projectSettings(task.projectId) }
+                presentSheet(closing: closeEnclosingSheet) {
+                    if hasRepo { store.beginLaunch(task: task) }
+                    else { store.activeSheet = .projectSettings(task.projectId) }
+                }
             } label: {
                 if compact {
                     SwiftUI.Label("Launch", systemImage: "play.fill").labelStyle(.iconOnly)
@@ -30,6 +34,49 @@ struct LaunchButton: View {
                           : "Set the project repo path to enable launch")
             .accessibilityIdentifier("launchButton-\(task.id)")
         }
+    }
+}
+
+/// Opens a Claude Code session on the task itself — no spec, no plan, no
+/// approval. Offered for every task, which is the point: the board is full of
+/// bugs and half-formed ideas that want a conversation, not a pipeline.
+struct StartSessionButton: View {
+    @EnvironmentObject private var store: Store
+    let task: TaskItem
+    /// Set when this button lives inside another sheet — see `presentSheet`.
+    var closeEnclosingSheet: DismissAction?
+
+    var body: some View {
+        let hasRepo = store.launchableProjects.contains(task.projectId)
+        Button {
+            presentSheet(closing: closeEnclosingSheet) {
+                if hasRepo { store.beginDiscussion(task: task) }
+                else { store.activeSheet = .projectSettings(task.projectId) }
+            }
+        } label: {
+            SwiftUI.Label(hasRepo ? "Start session" : "Set repo path…",
+                          systemImage: "bubble.left.and.text.bubble.right")
+        }
+        .controlSize(.small)
+        .help(hasRepo ? "Open a Claude Code session on this task (plan mode)"
+                      : "Set the project repo path to enable sessions")
+        .accessibilityIdentifier("startSessionButton-\(task.id)")
+    }
+}
+
+/// macOS will not present a sheet from inside another sheet: `store.activeSheet`
+/// is set, ContentView tries to present, and the window goes modal-blocked with
+/// nothing on screen — no error, just a dead button. Buttons rendered inside the
+/// task-detail sheet therefore close it first and present on the next beat.
+@MainActor
+private func presentSheet(closing dismiss: DismissAction?, _ present: @escaping () -> Void) {
+    guard let dismiss else { return present() }
+    dismiss()
+    Task { @MainActor in
+        // Long enough for the enclosing sheet's dismissal to complete; the
+        // presentation is a no-op again if it lands too early.
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        present()
     }
 }
 
@@ -48,13 +95,19 @@ struct LaunchConfirmSheet: View {
     @EnvironmentObject private var store: Store
     let request: Store.LaunchRequest
 
+    /// A discussion launch has no document, so there is nothing to be missing.
     private var fileExists: Bool {
-        FileManager.default.fileExists(atPath: request.script.documentPath)
+        guard let path = request.script.documentPath else { return true }
+        return FileManager.default.fileExists(atPath: path)
+    }
+
+    private var heading: String {
+        request.script.purpose == .discussion ? "Start a session on this task" : "Launch Claude Code"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Launch Claude Code")
+            Text(heading)
                 .font(.headline)
             Text(request.taskTitle)
                 .font(.subheadline)

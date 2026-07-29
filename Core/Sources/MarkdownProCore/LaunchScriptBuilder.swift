@@ -2,12 +2,29 @@ import Foundation
 
 /// The composed launch, ready to hand to a TerminalLauncher or show in the
 /// confirm sheet. Pure data: no filesystem, no process.
+/// What the launched session is for. Planning and execution run against an
+/// approved document; a discussion runs against the task itself.
+public enum LaunchPurpose: String, Sendable, Equatable {
+    case planning
+    case execution
+    case discussion
+
+    public var displayName: String {
+        switch self {
+        case .planning: return "planning"
+        case .execution: return "execution"
+        case .discussion: return "discussion"
+        }
+    }
+}
+
 public struct LaunchScript: Sendable, Equatable {
     public let taskId: Int64
-    public let kind: DocumentKind
-    /// Absolute path to the approved document. Existence is checked later, by
-    /// the confirm sheet — this builder is pure and checks nothing.
-    public let documentPath: String
+    public let purpose: LaunchPurpose
+    /// Absolute path to the approved document, or nil for a discussion launch
+    /// (there is no document). Existence is checked later, by the confirm
+    /// sheet — this builder is pure and checks nothing.
+    public let documentPath: String?
     /// Warp launch-config + script basename, e.g. "markdownpro-task-10".
     public let configName: String
     public let repoPath: String
@@ -95,10 +112,55 @@ public struct LaunchScriptBuilder {
             """
 
         let isUnsafe = (document.kind == .plan) && settings.permissionPreset.isUnsafe
-        return LaunchScript(taskId: task.id, kind: document.kind, documentPath: docAbs,
+        return LaunchScript(taskId: task.id, purpose: document.kind == .spec ? .planning : .execution,
+                            documentPath: docAbs,
                             configName: "markdownpro-task-\(task.id)", repoPath: repo,
                             worktreeSlug: commandSlug, command: command,
                             script: script, isUnsafe: isUnsafe)
+    }
+
+    /// A session opened on a task itself — no spec, no plan, no verdict. The
+    /// prompt carries the task's title and description so the session starts
+    /// with the same context the board card shows. Always plan mode: this is
+    /// the "let's talk about it" entry point, not an execution one.
+    public static func discussionScript(task: TaskItem,
+                                        settings: ProjectLaunchSettings) throws -> LaunchScript {
+        guard let repo = settings.repoPath, !repo.isEmpty else { throw LaunchError.noRepoPath }
+
+        let slug = worktreeSlug(taskId: task.id, title: task.title)
+        let details = task.details.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prompt = substitute(settings.discussPrompt, replacements: [
+            "{task_id}": String(task.id),
+            "{task_title}": task.title,
+            "{task_details}": details.isEmpty ? "(no description)" : details,
+            "{status}": task.status.displayName,
+            "{priority}": task.priority.displayName,
+            "{project}": settings.projectName,
+            "{slug}": slug,
+            "{repo}": repo,
+        ])
+
+        let promptLines = prompt.components(separatedBy: .newlines)
+        guard !promptLines.contains(heredocDelimiter) else { throw LaunchError.promptContainsDelimiter }
+
+        let commandSlug = settings.useWorktree ? slug : nil
+        var command = "exec claude"
+        if let s = commandSlug { command += " -w \(shellQuoted(s))" }
+        command += " --permission-mode \(PermissionPreset.plan.rawValue) \"$PROMPT\""
+
+        let script = """
+            cd \(shellQuoted(repo)) || exit 1
+            PROMPT=$(cat <<'\(heredocDelimiter)'
+            \(prompt)
+            \(heredocDelimiter)
+            )
+            \(command)
+            """
+
+        return LaunchScript(taskId: task.id, purpose: .discussion, documentPath: nil,
+                            configName: "markdownpro-task-\(task.id)", repoPath: repo,
+                            worktreeSlug: commandSlug, command: command,
+                            script: script, isUnsafe: false)
     }
 
     // MARK: - Pure helpers

@@ -163,6 +163,15 @@ the project → **Project Settings…** → set the repo path to a real git repo
       flips to **Executing** and the activity log shows a `launch` entry (You).
 - [ ] With Warp not installed, Run is replaced by "Warp not found — copy and run
       manually" and Copy still works.
+- [ ] **Start session** (task detail, and the card's right-click menu) works on
+      *any* task — backlog, no document, no approval. The sheet is headed
+      "Start a session on this task", the script carries the task's title and
+      description, and the command is always `--permission-mode plan`.
+- [ ] Starting a session (or Launch) **from the task-detail sheet** closes the
+      detail first and then shows the launch sheet — the window must never end
+      up blocked with no sheet visible.
+- [ ] Project Settings → **Session prompt** edits the discussion template and
+      Reset restores the default.
 - [ ] If the approved document is deleted from disk, the sheet still opens but Run is
       disabled with a "no longer exists" note.
 - [ ] A task stuck **Executing** (session killed) can be cleared via the **Clear**

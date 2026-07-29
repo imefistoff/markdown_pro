@@ -51,6 +51,50 @@ extension LaunchTests {
                               permissionPreset: preset, useWorktree: worktree)
     }
 
+    // MARK: Discussion launch (#44) — any task, no document required
+
+    func testDiscussionScriptNeedsNoDocument() throws {
+        var t = task()
+        t.details = "The header row overflows when a Launch button appears."
+        let script = try LaunchScriptBuilder.discussionScript(task: t, settings: settings())
+
+        XCTAssertEqual(script.purpose, .discussion)
+        XCTAssertNil(script.documentPath, "a discussion has no document to point at")
+        XCTAssertTrue(script.script.contains("The header row overflows"),
+                      "the task's details are what the session is briefed with")
+        XCTAssertTrue(script.script.contains(t.title))
+        XCTAssertTrue(script.script.contains("cd '/repo'"))
+    }
+
+    // Discussion is exploratory: it must never launch straight into an
+    // edit-capable mode, whatever the project preset says.
+    func testDiscussionAlwaysForcesPlanMode() throws {
+        let script = try LaunchScriptBuilder.discussionScript(
+            task: task(), settings: settings(preset: .bypassPermissions))
+        XCTAssertTrue(script.command.contains("--permission-mode plan"))
+        XCTAssertFalse(script.isUnsafe)
+    }
+
+    func testDiscussionHonoursWorktreeSetting() throws {
+        let isolated = try LaunchScriptBuilder.discussionScript(task: task(), settings: settings(worktree: true))
+        XCTAssertEqual(isolated.worktreeSlug, "task-10-define-rejected-proposal-semantics")
+        let shared = try LaunchScriptBuilder.discussionScript(task: task(), settings: settings(worktree: false))
+        XCTAssertNil(shared.worktreeSlug)
+    }
+
+    func testDiscussionNeedsRepoPath() {
+        XCTAssertThrowsError(try LaunchScriptBuilder.discussionScript(
+            task: task(), settings: settings(repo: nil))) { error in
+            XCTAssertEqual(error as? LaunchError, .noRepoPath)
+        }
+    }
+
+    // A task with no details still launches — the title is the whole brief.
+    func testDiscussionWithEmptyDetails() throws {
+        let script = try LaunchScriptBuilder.discussionScript(task: task(), settings: settings())
+        XCTAssertTrue(script.script.contains("(no description)"))
+    }
+
     func testNoRepoPathThrows() {
         XCTAssertThrowsError(try LaunchScriptBuilder.script(
             task: task(), document: doc(.plan), settings: settings(repo: nil))) { error in
@@ -208,6 +252,20 @@ final class LaunchRepositoryTests: XCTestCase {
         XCTAssertEqual(rows.map { $0.string("doc_kind") }, ["plan"])
     }
 
+    // The discussion prompt is editable per project like the other two, but
+    // has no document kind — it rides in launch_templates under its own key.
+    func testDiscussPromptRoundTrips() throws {
+        var s = try repo.projectLaunchSettings(projectId)
+        XCTAssertEqual(s.discussPrompt, LaunchTemplates.defaultDiscussPrompt)
+        s.discussPrompt = "talk about {task_title}"
+        try repo.setProjectLaunchSettings(s)
+
+        XCTAssertEqual(try repo.projectLaunchSettings(projectId).discussPrompt, "talk about {task_title}")
+        let rows = try repo.db.query(
+            "SELECT doc_kind FROM launch_templates WHERE project_id = ?", [.integer(projectId)])
+        XCTAssertEqual(rows.map { $0.string("doc_kind") }, ["discuss"])
+    }
+
     func testResettingTemplateDeletesOverrideRow() throws {
         var s = try repo.projectLaunchSettings(projectId)
         s.planPrompt = "custom"
@@ -227,7 +285,10 @@ final class LaunchRepositoryTests: XCTestCase {
     }
 
     func testRecordLaunchSetsExecutingAndLogs() throws {
-        try repo.recordLaunch(taskId: taskId, kind: .plan)
+        try repo.recordLaunch(taskId: taskId, purpose: .discussion)
+        XCTAssertTrue(try repo.getTask(id: taskId)!.activity
+            .contains { $0.message.contains("discussion session") })
+        try repo.recordLaunch(taskId: taskId, purpose: .execution)
         XCTAssertEqual(try repo.getTask(id: taskId)?.task.attention, .executing)
         XCTAssertTrue(try repo.getTask(id: taskId)!.activity
             .contains { $0.actor == "user" && $0.kind == "launch" })
