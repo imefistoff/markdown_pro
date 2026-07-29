@@ -109,10 +109,13 @@
   .mdblock.changed-added    { border-left-color: #2da44e; background: rgba(45, 164, 78, .07); }
   .mdblock.changed-modified { border-left-color: #d4a72c; background: rgba(212, 167, 44, .09); }
   .removed-marker { height: 0; border-top: 2px dashed rgba(207, 34, 46, .55); margin: 6px 0; }
+  /* The block ⌥↑/⌥↓ landed on keeps this ring until the selection moves
+     or Changes mode is left; the pulse just eases into it on arrival. */
+  .change-current { box-shadow: 0 0 0 3px rgba(31, 111, 235, .55); border-radius: 2px; }
   .change-pulse { animation: change-pulse .9s ease-out 1; }
   @keyframes change-pulse {
-    0%   { box-shadow: 0 0 0 3px rgba(31, 111, 235, .55); }
-    100% { box-shadow: 0 0 0 3px rgba(31, 111, 235, 0); }
+    0%   { box-shadow: 0 0 0 6px rgba(31, 111, 235, .85); }
+    100% { box-shadow: 0 0 0 3px rgba(31, 111, 235, .55); }
   }
 </style>
 <script src="marked.min.js"></script>

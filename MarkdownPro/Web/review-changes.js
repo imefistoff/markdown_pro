@@ -16,7 +16,7 @@
   function clear() {
     document.querySelectorAll('.mdblock.changed-added, .mdblock.changed-modified')
       .forEach(function (el) {
-        el.classList.remove('changed-added', 'changed-modified', 'change-pulse');
+        el.classList.remove('changed-added', 'changed-modified', 'change-pulse', 'change-current');
       });
     document.querySelectorAll('.removed-marker').forEach(function (el) { el.remove(); });
     changedBlocks = [];
@@ -61,9 +61,12 @@
   window.scrollToChange = function (index) {
     var el = changedBlocks[index];
     if (!el) return;
+    document.querySelectorAll('.change-current').forEach(function (b) {
+      b.classList.remove('change-current', 'change-pulse');
+    });
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     el.classList.remove('change-pulse');
     void el.offsetWidth; // restart the animation
-    el.classList.add('change-pulse');
+    el.classList.add('change-pulse', 'change-current');
   };
 })();
