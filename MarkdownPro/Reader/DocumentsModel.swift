@@ -48,14 +48,14 @@ final class DocumentsModel: ObservableObject {
     // MARK: - Roots
 
     private func loadRoots() {
-        if let data = UserDefaults.standard.data(forKey: rootsKey),
+        if let data = ScratchRun.defaults.data(forKey: rootsKey),
            let decoded = try? JSONDecoder().decode([String].self, from: data) {
             roots = decoded.filter { FileManager.default.fileExists(atPath: $0) }
         }
     }
 
     private func saveRoots() {
-        UserDefaults.standard.set((try? JSONEncoder().encode(roots)) ?? Data(), forKey: rootsKey)
+        ScratchRun.defaults.set((try? JSONEncoder().encode(roots)) ?? Data(), forKey: rootsKey)
     }
 
     func addFolder() {

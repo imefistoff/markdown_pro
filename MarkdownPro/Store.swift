@@ -215,16 +215,21 @@ final class Store: ObservableObject {
         // Sync is Prod-only: Dev/Test are offline scratch environments, so no
         // engine may be constructed (and no target label shown) outside Prod,
         // even though the transport config itself is app-global.
-        guard activeEnvironment == .prod else {
+        // A scratch run (MARKDOWNPRO_DB) must never reach the network or the
+        // Keychain: activeEnvironment reads the shared pointer file and still
+        // says "prod" under the override, so without this guard a UI test would
+        // build a sync engine against the real repo — and prompt for the
+        // Keychain password on every launch.
+        guard !ScratchRun.isActive, activeEnvironment == .prod else {
             syncEngine = nil
             syncTargetLabel = nil
             adoptable = []
             return
         }
         guard let repo,
-              UserDefaults.standard.string(forKey: syncTransportKey) == "github",
-              let owner = UserDefaults.standard.string(forKey: ghOwnerKey),
-              let name = UserDefaults.standard.string(forKey: ghRepoKey),
+              ScratchRun.defaults.string(forKey: syncTransportKey) == "github",
+              let owner = ScratchRun.defaults.string(forKey: ghOwnerKey),
+              let name = ScratchRun.defaults.string(forKey: ghRepoKey),
               let token = KeychainTokenStore.load() else { syncEngine = nil; return }
         do {
             let deviceId = try repo.syncState().deviceId
@@ -251,12 +256,12 @@ final class Store: ObservableObject {
         guard KeychainTokenStore.save(token) == errSecSuccess else {
             return "Could not store the token in the Keychain."
         }
-        let switching = UserDefaults.standard.string(forKey: syncTransportKey) != "github"
-            || UserDefaults.standard.string(forKey: ghOwnerKey) != owner
-            || UserDefaults.standard.string(forKey: ghRepoKey) != repo
-        UserDefaults.standard.set("github", forKey: syncTransportKey)
-        UserDefaults.standard.set(owner, forKey: ghOwnerKey)
-        UserDefaults.standard.set(repo, forKey: ghRepoKey)
+        let switching = ScratchRun.defaults.string(forKey: syncTransportKey) != "github"
+            || ScratchRun.defaults.string(forKey: ghOwnerKey) != owner
+            || ScratchRun.defaults.string(forKey: ghRepoKey) != repo
+        ScratchRun.defaults.set("github", forKey: syncTransportKey)
+        ScratchRun.defaults.set(owner, forKey: ghOwnerKey)
+        ScratchRun.defaults.set(repo, forKey: ghRepoKey)
         if switching { perform { try $0.resetSyncCursors() } }
         loadSyncEngine()
         syncNow()
@@ -266,9 +271,9 @@ final class Store: ObservableObject {
 
     func disconnectSync() {
         KeychainTokenStore.delete()
-        UserDefaults.standard.removeObject(forKey: syncTransportKey)
-        UserDefaults.standard.removeObject(forKey: ghOwnerKey)
-        UserDefaults.standard.removeObject(forKey: ghRepoKey)
+        ScratchRun.defaults.removeObject(forKey: syncTransportKey)
+        ScratchRun.defaults.removeObject(forKey: ghOwnerKey)
+        ScratchRun.defaults.removeObject(forKey: ghRepoKey)
         syncEngine = nil
         syncTargetLabel = nil
         adoptable = []
