@@ -107,6 +107,24 @@ final class MarkdownProUITests: XCTestCase {
                       "task detail should show the Activity section")
     }
 
+    // §3 — the + in a column header composes a task straight into that column.
+    func testColumnHeaderPlusCreatesTaskInThatColumn() throws {
+        try selectProjectAndWaitForBoard("Getting Started")
+        let plus = el("addTaskButton-in_progress")
+        XCTAssertTrue(plus.waitForExistence(timeout: 8), "In Progress column should offer a + button")
+        plus.click()
+
+        let field = el("columnComposer-in_progress")
+        XCTAssertTrue(field.waitForExistence(timeout: 6), "clicking + should open an inline title field")
+        field.typeText("Composed in place\n")
+
+        XCTAssertTrue(el("taskCard-Composed in place").waitForExistence(timeout: 8),
+                      "the new task should appear as a card")
+        // The composer stays open for a second task — the point of the feature.
+        XCTAssertTrue(el("columnComposer-in_progress").exists,
+                      "composer should stay open after creating a task")
+    }
+
     // In-app appearance control is present in the toolbar.
     func testAppearanceControlPresent() {
         XCTAssertTrue(el("appearanceMenu").waitForExistence(timeout: 15),
