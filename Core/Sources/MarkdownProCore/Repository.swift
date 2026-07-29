@@ -627,8 +627,14 @@ public final class Repository {
         return nil
     }
 
-    public func removeDocument(id: Int64) throws {
+    /// Deletes a document row; its annotations cascade and its round snapshots
+    /// are cleaned up. A document still awaiting a verdict is also what holds
+    /// its task in `needs_review`, so discarding one clears that flag unless
+    /// another proposal is still pending — otherwise the task keeps a
+    /// "Needs review" chip pointing at a document that no longer exists.
+    public func removeDocument(id: Int64, actor: String = "user") throws {
         try db.transaction {
+            let doc = try document(id: id)
             if let uuid = try entityUUID(.document, id: id), let projectId = try self.projectId(forDocument: id) {
                 try recordDelete(.document, uuid: uuid, projectId: projectId)
             }
@@ -637,6 +643,17 @@ public final class Repository {
             // op-log entry needed): clean it here so a reused rowid can't diff
             // against a dead document's stale snapshot.
             try db.execute("DELETE FROM document_rounds WHERE document_id = ?", [.integer(id)])
+            guard let doc, doc.state == .needsReview, let taskId = doc.taskId else { return }
+            try logActivity(taskId: taskId, actor: actor, kind: "review",
+                            message: "discarded “\(doc.title)” without a verdict")
+            let stillPending = try db.query(
+                "SELECT 1 FROM documents WHERE task_id = ? AND state = 'needs_review' LIMIT 1",
+                [.integer(taskId)])
+            let attention = try db.query("SELECT attention FROM tasks WHERE id = ?",
+                                         [.integer(taskId)]).first?.stringOrNil("attention")
+            if stillPending.isEmpty, attention == TaskAttention.needsReview.rawValue {
+                try setAttentionColumn(taskId: taskId, nil)
+            }
         }
     }
 
