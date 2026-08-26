@@ -181,7 +181,7 @@ enum ToolCatalog {
 
         tool("set_attention",
              "Set or clear a task's workflow attention flag. Set executing when you start " +
-             "implementing an approved proposal; clear it (omit attention) when done.",
+             "work on a task; clear it (omit attention) when done.",
              properties: [
                 "task_id": ["type": "integer", "description": "Task id"],
                 "attention": attentionProp

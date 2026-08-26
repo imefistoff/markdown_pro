@@ -188,8 +188,9 @@ the project → **Project Settings…** → set the repo path to a real git repo
 - [ ] Claude **attaches** a plan (`attach_document(kind: "plan")`); it does NOT
       appear in the Review queue, the task shows **Ready to execute**, and
       Launch is armed.
-- [ ] Clearing the attention chip on that task leaves Launch armed — a plan you
-      walked away from must stay runnable.
+- [ ] Clearing the attention chip via `set_attention(task_id, attention: omitted)`
+      on that task leaves Launch armed — a plan you walked away from must stay
+      runnable.
 - [ ] `submit_for_review(kind: "plan")` is rejected with a message pointing at
       attach_document.
 - [ ] Right-click the plan in **Linked documents → Open in Review**: the window
@@ -197,9 +198,8 @@ the project → **Project Settings…** → set the repo path to a real git repo
       "Comments only — a plan is never approved" instead of the verdict buttons.
 - [ ] From that plan, **Back to queue** (or clicking a queued spec) returns to the
       queue — the plan must not strand the Review Center.
-- [ ] A **brief** submitted for review queues with a round badge, renders, and
-      approving it arms Launch, whose script uses the brief prompt and
-      `--permission-mode plan`.
+- [ ] A **brief** submitted for review queues, renders, and approving it arms
+      Launch, whose script uses the brief prompt and `--permission-mode plan`.
 - [ ] **Start session → Round table** checkbox rewrites the script shown in the
       dialog, and unticking restores the plain session script. Tick it and press
       **Run**: the session that opens is the round-table one, not the plain one —

@@ -260,7 +260,7 @@ final class MCPServer {
             var kind = DocumentKind.proposal
             if let raw = string(args, "kind") {
                 guard let parsed = DocumentKind(rawValue: raw), parsed.isReviewable else {
-                    throw ToolError.badArgument("kind must be one of proposal|brief|spec (plans are attached, not reviewed)")
+                    throw ToolError.badArgument("kind must be one of proposal|brief|spec (plans go through attach_document)")
                 }
                 kind = parsed
             }
