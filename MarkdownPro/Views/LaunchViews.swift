@@ -13,7 +13,9 @@ struct LaunchButton: View {
     var closeEnclosingSheet: DismissAction?
 
     var body: some View {
-        if task.attention == .readyToExecute, task.launchKind != nil {
+        // Gated on the document, not on the attention chip: clearing a chip
+        // must not disarm a plan you walked away from (#53).
+        if task.launchKind != nil {
             let hasRepo = store.launchableProjects.contains(task.projectId)
             Button {
                 presentSheet(closing: closeEnclosingSheet) {

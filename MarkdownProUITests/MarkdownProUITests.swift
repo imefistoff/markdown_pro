@@ -166,6 +166,27 @@ final class MarkdownProUITests: XCTestCase {
                       "the script should cd into the project repo")
     }
 
+    // #53 — a plan you left behind stays launchable even with no attention chip.
+    func testLaunchArmedByPlanWithNoAttentionFlag() throws {
+        try patchDatabaseAndRelaunch("""
+            UPDATE projects SET repo_path = '/tmp/mdpro-fake-repo';
+            INSERT INTO documents (task_id, project_id, path, title, created_at, kind, round, updated_at, uuid)
+            VALUES (3, NULL, '/tmp/mdpro-fake-repo/plan.md', 'plan.md',
+                    '2026-07-29T10:00:00.000Z', 'plan', 1, '2026-07-29T10:00:00.000Z', 'uitest-plan');
+            UPDATE tasks SET attention = NULL WHERE id = 3;
+            """)
+        try selectProjectAndWaitForBoard("Getting Started")
+
+        let card = el("taskCard-Drag this card to Done")
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        card.click()
+
+        let launch = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'launchButton-'")).firstMatch
+        XCTAssertTrue(launch.waitForExistence(timeout: 8),
+                      "an attached plan should arm Launch with no attention flag set")
+    }
+
     // §3 — tags are typeable in the create-task dialog (they used to be
     // reachable only through the MCP server).
     func testNewTaskDialogAcceptsTags() throws {
