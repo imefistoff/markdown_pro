@@ -47,7 +47,7 @@ public enum LaunchError: Error, CustomStringConvertible, Equatable {
         case .noRepoPath:
             return "This project has no repo path set."
         case .unlaunchableKind(let kind):
-            return "A \(kind.rawValue) document is not launchable (only specs and plans are)."
+            return "A \(kind.rawValue) document is not launchable (only briefs, specs and plans are)."
         case .promptContainsDelimiter:
             return "The prompt contains the heredoc delimiter and cannot be launched safely."
         }
@@ -65,7 +65,7 @@ public struct LaunchScriptBuilder {
                               document: LinkedDocument,
                               settings: ProjectLaunchSettings) throws -> LaunchScript {
         guard let repo = settings.repoPath, !repo.isEmpty else { throw LaunchError.noRepoPath }
-        guard document.kind == .spec || document.kind == .plan,
+        guard document.kind == .brief || document.kind == .spec || document.kind == .plan,
               let template = settings.prompt(for: document.kind) else {
             throw LaunchError.unlaunchableKind(document.kind)
         }
@@ -91,11 +91,13 @@ public struct LaunchScriptBuilder {
         let promptLines = prompt.components(separatedBy: .newlines)
         guard !promptLines.contains(heredocDelimiter) else { throw LaunchError.promptContainsDelimiter }
 
-        // Flags are structural (not part of the editable prompt). Both spec and
-        // plan launches isolate in a worktree when enabled; spec still forces
-        // plan-mode below.
+        // Flags are structural (not part of the editable prompt). Brief, spec and
+        // plan launches all isolate in a worktree when enabled; brief and spec
+        // still force plan-mode below.
         let usesWorktree = settings.useWorktree
-        let effectivePreset: PermissionPreset = (document.kind == .spec) ? .plan : settings.permissionPreset
+        // Brief and spec launches write a document; only a plan launch edits code.
+        let writesADocument = (document.kind == .brief || document.kind == .spec)
+        let effectivePreset: PermissionPreset = writesADocument ? .plan : settings.permissionPreset
         let commandSlug = usesWorktree ? slug : nil
 
         var command = "exec claude"
@@ -112,7 +114,7 @@ public struct LaunchScriptBuilder {
             """
 
         let isUnsafe = (document.kind == .plan) && settings.permissionPreset.isUnsafe
-        return LaunchScript(taskId: task.id, purpose: document.kind == .spec ? .planning : .execution,
+        return LaunchScript(taskId: task.id, purpose: writesADocument ? .planning : .execution,
                             documentPath: docAbs,
                             configName: "markdownpro-task-\(task.id)", repoPath: repo,
                             worktreeSlug: commandSlug, command: command,

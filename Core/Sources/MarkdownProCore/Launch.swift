@@ -37,6 +37,12 @@ public enum PermissionPreset: String, CaseIterable, Codable, Sendable, Identifia
 /// default. Per-project overrides live in the `launch_templates` table; a row
 /// exists only when a template has been changed from these defaults.
 public enum LaunchTemplates {
+    /// What an approved brief launches: the session that writes the spec.
+    public static let defaultBriefPrompt =
+        "Write the implementation spec for MarkdownPro task {task_id} — {task_title} " +
+        "from the approved brief @{doc}. Call get_review_feedback first and honour the " +
+        "comments on the brief. Submit the spec with submit_for_review."
+
     public static let defaultSpecPrompt =
         "Use the superpowers:writing-plans skill on @{doc} to produce an " +
         "implementation plan for MarkdownPro task {task_id} — {task_title}. " +
@@ -59,9 +65,10 @@ public enum LaunchTemplates {
 
     public static func defaultPrompt(for kind: DocumentKind) -> String? {
         switch kind {
+        case .brief: return defaultBriefPrompt
         case .spec: return defaultSpecPrompt
         case .plan: return defaultPlanPrompt
-        case .note, .wiki, .proposal, .brief: return nil
+        case .note, .wiki, .proposal: return nil
         }
     }
 }
@@ -75,6 +82,7 @@ public struct ProjectLaunchSettings: Sendable, Equatable {
     public var repoPath: String?
     public var permissionPreset: PermissionPreset
     public var useWorktree: Bool
+    public var briefPrompt: String
     public var specPrompt: String
     public var planPrompt: String
     /// Prompt for a document-free session opened on the task itself.
@@ -85,6 +93,7 @@ public struct ProjectLaunchSettings: Sendable, Equatable {
                 repoPath: String? = nil,
                 permissionPreset: PermissionPreset = .acceptEdits,
                 useWorktree: Bool = true,
+                briefPrompt: String = LaunchTemplates.defaultBriefPrompt,
                 specPrompt: String = LaunchTemplates.defaultSpecPrompt,
                 planPrompt: String = LaunchTemplates.defaultPlanPrompt,
                 discussPrompt: String = LaunchTemplates.defaultDiscussPrompt) {
@@ -93,6 +102,7 @@ public struct ProjectLaunchSettings: Sendable, Equatable {
         self.repoPath = repoPath
         self.permissionPreset = permissionPreset
         self.useWorktree = useWorktree
+        self.briefPrompt = briefPrompt
         self.specPrompt = specPrompt
         self.planPrompt = planPrompt
         self.discussPrompt = discussPrompt
@@ -100,9 +110,10 @@ public struct ProjectLaunchSettings: Sendable, Equatable {
 
     public func prompt(for kind: DocumentKind) -> String? {
         switch kind {
+        case .brief: return briefPrompt
         case .spec: return specPrompt
         case .plan: return planPrompt
-        case .note, .wiki, .proposal, .brief: return nil
+        case .note, .wiki, .proposal: return nil
         }
     }
 }

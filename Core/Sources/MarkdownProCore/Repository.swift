@@ -971,7 +971,7 @@ public final class Repository {
             FROM documents d
             JOIN tasks t ON t.id = d.task_id
             JOIN projects p ON p.id = t.project_id
-            WHERE d.kind IN ('proposal', 'spec', 'plan') AND d.state = 'needs_review'
+            WHERE d.kind IN ('proposal', 'brief', 'spec') AND d.state = 'needs_review'
             ORDER BY COALESCE(d.updated_at, d.created_at) DESC, d.id DESC
             """).map { r in
             ReviewQueueItem(document: linkedDocument(from: r), taskId: r.int("task_id"),
@@ -989,12 +989,14 @@ public final class Repository {
             """, [.integer(projectId)]).first else {
             throw RepositoryError.notFound("project \(projectId)")
         }
+        var briefPrompt = LaunchTemplates.defaultBriefPrompt
         var specPrompt = LaunchTemplates.defaultSpecPrompt
         var planPrompt = LaunchTemplates.defaultPlanPrompt
         var discussPrompt = LaunchTemplates.defaultDiscussPrompt
         for t in try db.query("SELECT doc_kind, command FROM launch_templates WHERE project_id = ?",
                               [.integer(projectId)]) {
             switch t.string("doc_kind") {
+            case "brief": briefPrompt = t.string("command")
             case "spec": specPrompt = t.string("command")
             case "plan": planPrompt = t.string("command")
             case Self.discussTemplateKey: discussPrompt = t.string("command")
@@ -1007,6 +1009,7 @@ public final class Repository {
             repoPath: row.stringOrNil("repo_path").flatMap { $0.isEmpty ? nil : $0 },
             permissionPreset: PermissionPreset(rawValue: row.string("permission_preset")) ?? .acceptEdits,
             useWorktree: row.bool("use_worktree"),
+            briefPrompt: briefPrompt,
             specPrompt: specPrompt,
             planPrompt: planPrompt,
             discussPrompt: discussPrompt)
@@ -1025,6 +1028,8 @@ public final class Repository {
                 """,
                 [s.repoPath.map { .text($0) } ?? .null, .text(s.permissionPreset.rawValue),
                  .integer(s.useWorktree ? 1 : 0), .text(now()), .integer(s.projectId)])
+            try upsertLaunchTemplate(projectId: s.projectId, key: DocumentKind.brief.rawValue,
+                                     prompt: s.briefPrompt, default: LaunchTemplates.defaultBriefPrompt)
             try upsertLaunchTemplate(projectId: s.projectId, key: DocumentKind.spec.rawValue,
                                      prompt: s.specPrompt, default: LaunchTemplates.defaultSpecPrompt)
             try upsertLaunchTemplate(projectId: s.projectId, key: DocumentKind.plan.rawValue,

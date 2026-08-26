@@ -437,4 +437,23 @@ extension ReviewTests {
 
         XCTAssertEqual(try repo.getTask(id: taskId)!.task.attention, .readyToExecute)
     }
+
+    // #53 — briefs queue for review; plans never do.
+    func testBriefQueuesForReviewAndPlanDoesNot() throws {
+        _ = try repo.submitForReview(taskId: taskId, path: "/tmp/b.md", kind: .brief)
+        XCTAssertEqual(try repo.reviewQueue().map(\.document.kind), [.brief])
+
+        _ = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                    path: "/tmp/p.md", title: nil, kind: .plan)
+        XCTAssertEqual(try repo.reviewQueue().map(\.document.kind), [.brief],
+                       "an attached plan must not appear in the queue")
+    }
+
+    // An approved brief launches the session that writes the spec.
+    func testApprovedBriefIsLaunchable() throws {
+        let id = try repo.submitForReview(taskId: taskId, path: "/tmp/b.md", kind: .brief)
+        try repo.applyVerdict(.approve, documentId: id)
+        XCTAssertEqual(try repo.latestLaunchableDocument(taskId: taskId)?.kind, .brief)
+        XCTAssertEqual(try repo.getTask(id: taskId)?.task.attention, .readyToExecute)
+    }
 }

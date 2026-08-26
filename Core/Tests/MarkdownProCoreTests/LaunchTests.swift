@@ -203,6 +203,35 @@ extension LaunchTests {
         try fake.launch(s)
         XCTAssertEqual(fake.launched.map(\.taskId), [10])
     }
+
+    // A brief writes a document, so it never launches into an edit-capable mode.
+    func testBriefLaunchForcesPlanModeAndHonoursWorktree() throws {
+        let script = try LaunchScriptBuilder.script(
+            task: task(), document: doc(.brief, path: "/repo/docs/brief.md"),
+            settings: settings(preset: .bypassPermissions, worktree: true))
+        XCTAssertEqual(script.purpose, .planning)
+        XCTAssertTrue(script.command.contains("--permission-mode plan"))
+        XCTAssertFalse(script.isUnsafe)
+        XCTAssertEqual(script.worktreeSlug, "task-10-define-rejected-proposal-semantics")
+    }
+
+    func testBriefPromptIsUsedForABriefLaunch() throws {
+        var s = settings()
+        s.briefPrompt = "brief: {task_title}"
+        let script = try LaunchScriptBuilder.script(
+            task: task(), document: doc(.brief), settings: s)
+        XCTAssertTrue(script.script.contains("brief: Define rejected-proposal semantics"))
+    }
+
+    // Widening the guard must widen what the failure says, or a real error names a
+    // rule that no longer exists.
+    func testANoteIsStillUnlaunchableAndTheErrorNamesTheCurrentRule() throws {
+        XCTAssertThrowsError(try LaunchScriptBuilder.script(
+            task: task(), document: doc(.note), settings: settings())) { error in
+            XCTAssertEqual(error as? LaunchError, .unlaunchableKind(.note))
+            XCTAssertTrue("\(error)".contains("only briefs, specs and plans are"))
+        }
+    }
 }
 
 final class LaunchRepositoryTests: XCTestCase {
@@ -378,5 +407,16 @@ final class LaunchRepositoryTests: XCTestCase {
                            try repo.latestLaunchableDocument(taskId: t)?.kind,
                            "disagreement for setup: \(setup)")
         }
+    }
+
+    func testBriefPromptRoundTrips() throws {
+        var s = try repo.projectLaunchSettings(projectId)
+        XCTAssertEqual(s.briefPrompt, LaunchTemplates.defaultBriefPrompt)
+        s.briefPrompt = "custom brief"
+        try repo.setProjectLaunchSettings(s)
+        XCTAssertEqual(try repo.projectLaunchSettings(projectId).briefPrompt, "custom brief")
+        let rows = try repo.db.query(
+            "SELECT doc_kind FROM launch_templates WHERE project_id = ?", [.integer(projectId)])
+        XCTAssertEqual(rows.map { $0.string("doc_kind") }, ["brief"])
     }
 }
