@@ -234,7 +234,7 @@ final class MCPServer {
             var kind = DocumentKind.note
             if let raw = string(args, "kind") {
                 guard let parsed = DocumentKind(rawValue: raw), !parsed.isReviewable else {
-                    throw ToolError.badArgument("kind must be note or wiki (proposals/specs/plans go through submit_for_review)")
+                    throw ToolError.badArgument("kind must be note, wiki or plan (briefs/specs/proposals go through submit_for_review)")
                 }
                 kind = parsed
             }
@@ -260,7 +260,7 @@ final class MCPServer {
             var kind = DocumentKind.proposal
             if let raw = string(args, "kind") {
                 guard let parsed = DocumentKind(rawValue: raw), parsed.isReviewable else {
-                    throw ToolError.badArgument("kind must be one of proposal|spec|plan")
+                    throw ToolError.badArgument("kind must be one of proposal|brief|spec (plans are attached, not reviewed)")
                 }
                 kind = parsed
             }
