@@ -2,9 +2,10 @@ import SwiftUI
 import AppKit
 import MarkdownProCore
 
-/// Shown when a task is ready to execute and its approved document is launchable.
-/// With a repo path it launches; without one it links to project settings — a
-/// button that explains itself beats a hidden one.
+/// Shown whenever the task has a launchable document. Attention deliberately
+/// doesn't gate this — clearing the chip must not disarm a plan you walked
+/// away from (#53). With a repo path it launches; without one it links to
+/// project settings — a button that explains itself beats a hidden one.
 struct LaunchButton: View {
     @EnvironmentObject private var store: Store
     let task: TaskItem
