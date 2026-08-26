@@ -185,6 +185,30 @@ the project → **Project Settings…** → set the repo path to a real git repo
       button next to the chip in task detail.
 - [ ] Editing a project template then **Reset to default** restores the built-in
       prompt and removes the override (relaunch shows the default in the sheet).
+- [ ] Claude **attaches** a plan (`attach_document(kind: "plan")`); it does NOT
+      appear in the Review queue, the task shows **Ready to execute**, and
+      Launch is armed.
+- [ ] Clearing the attention chip on that task leaves Launch armed — a plan you
+      walked away from must stay runnable.
+- [ ] `submit_for_review(kind: "plan")` is rejected with a message pointing at
+      attach_document.
+- [ ] Right-click the plan in **Linked documents → Open in Review**: the window
+      switches to Review, the plan renders and accepts comments, and it shows
+      "Comments only — a plan is never approved" instead of the verdict buttons.
+- [ ] From that plan, **Back to queue** (or clicking a queued spec) returns to the
+      queue — the plan must not strand the Review Center.
+- [ ] A **brief** submitted for review queues with a round badge, renders, and
+      approving it arms Launch, whose script uses the brief prompt and
+      `--permission-mode plan`.
+- [ ] **Start session → Round table** checkbox rewrites the script shown in the
+      dialog, and unticking restores the plain session script. Tick it and press
+      **Run**: the session that opens is the round-table one, not the plain one —
+      the sheet must launch what it shows.
+- [ ] Settings (⌘,) → **Skills** shows Install and the destination path;
+      installing creates `~/.claude/skills/round-table/SKILL.md` and the row
+      flips to Installed. Editing that file by hand flips it to Update.
+- [ ] Project Settings shows the **Brief prompt** and **Round-table prompt**
+      editors, each with a working Reset to default.
 
 ## § Sync (GitHub)
 
