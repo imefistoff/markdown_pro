@@ -98,14 +98,20 @@ struct LaunchConfirmSheet: View {
     @EnvironmentObject private var store: Store
     let request: Store.LaunchRequest
 
+    @State private var script: LaunchScript?
+    @State private var roundTable = false
+
+    /// What the sheet displays and what Run launches — always the same value.
+    private var shownScript: LaunchScript { script ?? request.script }
+
     /// A discussion launch has no document, so there is nothing to be missing.
     private var fileExists: Bool {
-        guard let path = request.script.documentPath else { return true }
+        guard let path = shownScript.documentPath else { return true }
         return FileManager.default.fileExists(atPath: path)
     }
 
     private var heading: String {
-        request.script.purpose == .discussion ? "Start a session on this task" : "Launch Claude Code"
+        shownScript.purpose == .discussion ? "Start a session on this task" : "Launch Claude Code"
     }
 
     var body: some View {
@@ -116,10 +122,20 @@ struct LaunchConfirmSheet: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            if request.script.isUnsafe { unsafeBand }
+            if request.script.purpose == .discussion, request.task != nil {
+                Toggle("Round table — architect / designer / product owner / domain expert",
+                       isOn: $roundTable)
+                    .onChange(of: roundTable) { _, on in
+                        script = store.discussionScript(for: request, roundTable: on)
+                    }
+                    .help("Explore from four perspectives and submit a brief for review")
+                    .accessibilityIdentifier("roundTableToggle")
+            }
+
+            if shownScript.isUnsafe { unsafeBand }
 
             ScrollView {
-                Text(request.script.script)
+                Text(shownScript.script)
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -157,13 +173,13 @@ struct LaunchConfirmSheet: View {
 
     // Run is focused (Return) only for safe presets; unsafe presets must cost a deliberate click.
     @ViewBuilder private var runButton: some View {
-        if request.script.isUnsafe {
-            Button("Run") { store.confirmLaunch(request) }
+        if shownScript.isUnsafe {
+            Button("Run") { store.confirmLaunch(script: shownScript) }
                 .buttonStyle(.borderedProminent)
                 .disabled(!fileExists)
                 .accessibilityIdentifier("launchRunButton")
         } else {
-            Button("Run") { store.confirmLaunch(request) }
+            Button("Run") { store.confirmLaunch(script: shownScript) }
                 .buttonStyle(.borderedProminent)
                 .disabled(!fileExists)
                 .keyboardShortcut(.defaultAction)
@@ -186,12 +202,12 @@ struct LaunchConfirmSheet: View {
 
     private var presetName: String {
         // Pull the mode out of the exec line for the warning copy.
-        guard let range = request.script.command.range(of: "--permission-mode ") else { return "" }
-        return request.script.command[range.upperBound...].split(separator: " ").first.map(String.init) ?? ""
+        guard let range = shownScript.command.range(of: "--permission-mode ") else { return "" }
+        return shownScript.command[range.upperBound...].split(separator: " ").first.map(String.init) ?? ""
     }
 
     private func copyScript() {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(request.script.script, forType: .string)
+        NSPasteboard.general.setString(shownScript.script, forType: .string)
     }
 }
