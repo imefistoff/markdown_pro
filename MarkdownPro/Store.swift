@@ -453,8 +453,8 @@ final class Store: ObservableObject {
         guard let repo else { return }
         do {
             let settings = try repo.projectLaunchSettings(task.projectId)
-            guard let document = try repo.latestApprovedDocument(taskId: task.id) else {
-                errorMessage = "No approved document to launch for this task."
+            guard let document = try repo.latestLaunchableDocument(taskId: task.id) else {
+                errorMessage = "No launchable document for this task."
                 return
             }
             let script = try LaunchScriptBuilder.script(task: task, document: document, settings: settings)

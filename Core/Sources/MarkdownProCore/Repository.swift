@@ -211,13 +211,20 @@ public final class Repository {
                  launchKind: r.stringOrNil("launch_kind").flatMap(DocumentKind.init(rawValue:)))
     }
 
+    /// A document is launchable when it is a plan (any state — the spec review
+    /// was the gate) or an approved brief/spec. Used verbatim by both
+    /// `taskSelect`'s launch_kind and `latestLaunchableDocument`; a test
+    /// asserts they agree.
+    static let launchablePredicate =
+        "(kind = 'plan' OR (kind IN ('brief','spec') AND state = 'approved'))"
+
     private static let taskSelect = """
         SELECT t.*,
                (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id) AS subtask_count,
                (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id AND s.done = 1) AS subtask_done_count,
                (SELECT COUNT(*) FROM documents d WHERE d.task_id = t.id) AS document_count,
                (SELECT d.kind FROM documents d
-                  WHERE d.task_id = t.id AND d.state = 'approved' AND d.kind IN ('spec','plan')
+                  WHERE d.task_id = t.id AND \(launchablePredicate)
                   ORDER BY COALESCE(d.updated_at, d.created_at) DESC, d.id DESC LIMIT 1) AS launch_kind
         FROM tasks t
         """
@@ -612,6 +619,11 @@ public final class Repository {
             let docId = db.lastInsertRowId
             if let taskId {
                 try logActivity(taskId: taskId, actor: "claude", kind: "note", message: "attached document \(resolvedTitle)")
+            }
+            // A plan is never approved, so attaching it is what announces
+            // "ready to run" — the chip is a notification, not a gate (#53).
+            if kind == .plan, let taskId {
+                try setAttentionColumn(taskId: taskId, TaskAttention.readyToExecute.rawValue)
             }
             if let owningProject = try self.projectId(forDocument: docId),
                let parentUUID = try documentParentUUID(taskId: taskId, projectId: projectId) {
@@ -1042,12 +1054,13 @@ public final class Repository {
             .map { $0.int("id") })
     }
 
-    /// The newest approved launchable (spec/plan) document for a task — what
-    /// the Launch button acts on.
-    public func latestApprovedDocument(taskId: Int64) throws -> LinkedDocument? {
+    /// The document a Launch would run: the newest plan (any state), else the
+    /// newest approved brief or spec. Renamed from `latestApprovedDocument` —
+    /// plans are never approved, so the old name would be a lie.
+    public func latestLaunchableDocument(taskId: Int64) throws -> LinkedDocument? {
         try db.query("""
             SELECT * FROM documents
-            WHERE task_id = ? AND state = 'approved' AND kind IN ('spec','plan')
+            WHERE task_id = ? AND \(Self.launchablePredicate)
             ORDER BY COALESCE(updated_at, created_at) DESC, id DESC LIMIT 1
             """, [.integer(taskId)]).first.map(linkedDocument(from:))
     }

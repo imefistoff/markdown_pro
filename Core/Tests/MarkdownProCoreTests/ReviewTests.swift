@@ -328,16 +328,17 @@ extension ReviewTests {
         XCTAssertTrue(try repo.reviewQueue().contains { $0.document.id == id })
     }
 
-    func testSubmitPlanDoesNotSupersedeApprovedSpec() throws {
-        // A task can carry an approved spec AND a plan in review at once; submitting
-        // the plan must not supersede the spec (supersede is scoped to same kind).
+    // A task carries an approved spec AND an attached plan at once. Attach
+    // supersedes nothing, so the spec must be untouched (#53).
+    func testAttachingAPlanLeavesTheApprovedSpecAlone() throws {
         let specId = try repo.submitForReview(taskId: taskId, path: "/tmp/spec.md", kind: .spec)
         try repo.applyVerdict(.approve, documentId: specId)
-        let planId = try repo.submitForReview(taskId: taskId, path: "/tmp/plan.md", kind: .plan)
+        _ = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                    path: "/tmp/plan.md", title: nil, kind: .plan)
         XCTAssertEqual(try repo.document(id: specId)?.state, .approved)
-        XCTAssertEqual(try repo.document(id: planId)?.state, .needsReview)
     }
 
+    // brief/spec are reviewable; plans are attached, never approved (#53)
     func testSubmitRejectsNonReviewableKind() {
         XCTAssertThrowsError(try repo.submitForReview(taskId: taskId, path: "/tmp/n.md", kind: .note))
     }

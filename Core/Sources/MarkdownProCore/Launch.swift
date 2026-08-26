@@ -61,7 +61,7 @@ public enum LaunchTemplates {
         switch kind {
         case .spec: return defaultSpecPrompt
         case .plan: return defaultPlanPrompt
-        case .note, .wiki, .proposal: return nil
+        case .note, .wiki, .proposal, .brief: return nil
         }
     }
 }
@@ -102,7 +102,7 @@ public struct ProjectLaunchSettings: Sendable, Equatable {
         switch kind {
         case .spec: return specPrompt
         case .plan: return planPrompt
-        case .note, .wiki, .proposal: return nil
+        case .note, .wiki, .proposal, .brief: return nil
         }
     }
 }

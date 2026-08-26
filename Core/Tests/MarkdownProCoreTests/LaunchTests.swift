@@ -294,10 +294,10 @@ final class LaunchRepositoryTests: XCTestCase {
             .contains { $0.actor == "user" && $0.kind == "launch" })
     }
 
-    func testLatestApprovedDocumentAndLaunchKind() throws {
+    func testLatestLaunchableDocumentAndLaunchKind() throws {
         let specId = try repo.submitForReview(taskId: taskId, path: "/tmp/spec.md", kind: .spec)
         try repo.applyVerdict(.approve, documentId: specId)
-        let latest = try repo.latestApprovedDocument(taskId: taskId)
+        let latest = try repo.latestLaunchableDocument(taskId: taskId)
         XCTAssertEqual(latest?.kind, .spec)
         // TaskItem now exposes launchKind for the button gate.
         XCTAssertEqual(try repo.getTask(id: taskId)?.task.launchKind, .spec)
@@ -311,6 +311,72 @@ final class LaunchRepositoryTests: XCTestCase {
         try repo.applyVerdict(.approve, documentId: propId)
         // The button gate (launchKind) and the launch target must agree: both the spec.
         XCTAssertEqual(try repo.getTask(id: taskId)?.task.launchKind, .spec)
-        XCTAssertEqual(try repo.latestApprovedDocument(taskId: taskId)?.kind, .spec)
+        XCTAssertEqual(try repo.latestLaunchableDocument(taskId: taskId)?.kind, .spec)
+    }
+
+    // MARK: Plans are launchable, never approvable (#53)
+
+    func testPlanIsNotReviewable() throws {
+        XCTAssertFalse(DocumentKind.plan.isReviewable)
+        XCTAssertTrue(DocumentKind.spec.isReviewable)
+        // submit_for_review's guard now rejects a plan…
+        XCTAssertThrowsError(try repo.submitForReview(taskId: taskId, path: "/tmp/p.md", kind: .plan))
+        // …and applyVerdict can never be reached for one.
+        let docId = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                            path: "/tmp/p.md", title: nil, kind: .plan)
+        XCTAssertThrowsError(try repo.applyVerdict(.approve, documentId: docId))
+    }
+
+    func testAttachingAPlanArmsLaunchAndNotifies() throws {
+        _ = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                    path: "/tmp/plan.md", title: nil, kind: .plan)
+        let detail = try repo.getTask(id: taskId)!
+        XCTAssertEqual(detail.task.attention, .readyToExecute)
+        XCTAssertEqual(detail.task.launchKind, .plan, "an attached plan is launchable with no approval")
+        XCTAssertEqual(try repo.latestLaunchableDocument(taskId: taskId)?.kind, .plan)
+    }
+
+    func testAttachingANoteDoesNotArmLaunch() throws {
+        _ = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                    path: "/tmp/n.md", title: nil, kind: .note)
+        let detail = try repo.getTask(id: taskId)!
+        XCTAssertNil(detail.task.attention)
+        XCTAssertNil(detail.task.launchKind)
+    }
+
+    func testUnapprovedSpecIsNotLaunchableButApprovedOneIs() throws {
+        let specId = try repo.submitForReview(taskId: taskId, path: "/tmp/s.md", kind: .spec)
+        XCTAssertNil(try repo.latestLaunchableDocument(taskId: taskId),
+                     "a spec awaiting a verdict is not launchable")
+        try repo.applyVerdict(.approve, documentId: specId)
+        XCTAssertEqual(try repo.latestLaunchableDocument(taskId: taskId)?.kind, .spec)
+    }
+
+    func testPlanOutranksItsOwnApprovedSpec() throws {
+        let specId = try repo.submitForReview(taskId: taskId, path: "/tmp/s.md", kind: .spec)
+        try repo.applyVerdict(.approve, documentId: specId)
+        _ = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                    path: "/tmp/p.md", title: nil, kind: .plan)
+        XCTAssertEqual(try repo.latestLaunchableDocument(taskId: taskId)?.kind, .plan)
+        XCTAssertEqual(try repo.getTask(id: taskId)?.task.launchKind, .plan)
+    }
+
+    // The launch_kind sub-select and latestLaunchableDocument must agree, or the
+    // button and the thing it launches disagree — an invisible bug.
+    func testLaunchKindAndLaunchableDocumentAgree() throws {
+        for setup in ["plan-only", "approved-spec", "both", "nothing"] {
+            let t = try repo.createTask(projectId: projectId, title: setup)
+            if setup == "approved-spec" || setup == "both" {
+                let s = try repo.submitForReview(taskId: t, path: "/tmp/\(setup)-s.md", kind: .spec)
+                try repo.applyVerdict(.approve, documentId: s)
+            }
+            if setup == "plan-only" || setup == "both" {
+                _ = try repo.attachDocument(taskId: t, projectId: nil,
+                                            path: "/tmp/\(setup)-p.md", title: nil, kind: .plan)
+            }
+            XCTAssertEqual(try repo.getTask(id: t)?.task.launchKind,
+                           try repo.latestLaunchableDocument(taskId: t)?.kind,
+                           "disagreement for setup: \(setup)")
+        }
     }
 }
