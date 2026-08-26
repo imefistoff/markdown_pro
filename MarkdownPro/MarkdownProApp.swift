@@ -17,7 +17,7 @@ struct MarkdownProApp: App {
             ExportImportCommands(store: store)
         }
         Settings {
-            SyncSettingsView()
+            AppSettingsView()
                 .environmentObject(store)
         }
     }
