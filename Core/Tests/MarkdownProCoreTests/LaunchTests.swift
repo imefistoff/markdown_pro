@@ -95,6 +95,31 @@ extension LaunchTests {
         XCTAssertTrue(script.script.contains("(no description)"))
     }
 
+    // MARK: Round table (#53) — same launch, a different prompt
+
+    // #53 — the round table is the same launch with a different prompt.
+    func testRoundTableSessionUsesItsOwnPrompt() throws {
+        var s = settings()
+        s.discussPrompt = "just chat about {task_title}"
+        s.roundTablePrompt = "convene the round-table skill for {task_title}"
+
+        let chat = try LaunchScriptBuilder.discussionScript(task: task(), settings: s)
+        XCTAssertTrue(chat.script.contains("just chat about"))
+
+        let panel = try LaunchScriptBuilder.discussionScript(
+            task: task(), settings: s, sessionKind: .roundTable)
+        XCTAssertTrue(panel.script.contains("convene the round-table skill"))
+        XCTAssertTrue(panel.command.contains("--permission-mode plan"),
+                      "exploration never launches into an edit-capable mode")
+        XCTAssertEqual(panel.purpose, .discussion)
+    }
+
+    func testDefaultRoundTablePromptNamesTheSkillAndTheBrief() {
+        XCTAssertTrue(LaunchTemplates.defaultRoundTablePrompt.contains("round-table"))
+        XCTAssertTrue(LaunchTemplates.defaultRoundTablePrompt.contains("submit_for_review"))
+        XCTAssertTrue(LaunchTemplates.defaultRoundTablePrompt.contains("brief"))
+    }
+
     func testNoRepoPathThrows() {
         XCTAssertThrowsError(try LaunchScriptBuilder.script(
             task: task(), document: doc(.plan), settings: settings(repo: nil))) { error in
@@ -293,6 +318,13 @@ final class LaunchRepositoryTests: XCTestCase {
         let rows = try repo.db.query(
             "SELECT doc_kind FROM launch_templates WHERE project_id = ?", [.integer(projectId)])
         XCTAssertEqual(rows.map { $0.string("doc_kind") }, ["discuss"])
+    }
+
+    func testRoundTablePromptRoundTrips() throws {
+        var s = try repo.projectLaunchSettings(projectId)
+        s.roundTablePrompt = "custom panel"
+        try repo.setProjectLaunchSettings(s)
+        XCTAssertEqual(try repo.projectLaunchSettings(projectId).roundTablePrompt, "custom panel")
     }
 
     func testResettingTemplateDeletesOverrideRow() throws {

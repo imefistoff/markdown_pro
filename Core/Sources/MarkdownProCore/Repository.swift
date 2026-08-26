@@ -1009,6 +1009,7 @@ public final class Repository {
         var specPrompt = LaunchTemplates.defaultSpecPrompt
         var planPrompt = LaunchTemplates.defaultPlanPrompt
         var discussPrompt = LaunchTemplates.defaultDiscussPrompt
+        var roundTablePrompt = LaunchTemplates.defaultRoundTablePrompt
         for t in try db.query("SELECT doc_kind, command FROM launch_templates WHERE project_id = ?",
                               [.integer(projectId)]) {
             switch t.string("doc_kind") {
@@ -1016,6 +1017,7 @@ public final class Repository {
             case "spec": specPrompt = t.string("command")
             case "plan": planPrompt = t.string("command")
             case Self.discussTemplateKey: discussPrompt = t.string("command")
+            case Self.roundTableTemplateKey: roundTablePrompt = t.string("command")
             default: break
             }
         }
@@ -1028,13 +1030,18 @@ public final class Repository {
             briefPrompt: briefPrompt,
             specPrompt: specPrompt,
             planPrompt: planPrompt,
-            discussPrompt: discussPrompt)
+            discussPrompt: discussPrompt,
+            roundTablePrompt: roundTablePrompt)
     }
 
     /// `launch_templates.doc_kind` for the document-free discussion prompt.
     /// Not a `DocumentKind` — the column is plain TEXT and a discussion has no
     /// document, so it gets its own key rather than a fake document kind.
     static let discussTemplateKey = "discuss"
+
+    /// `launch_templates.doc_kind` for the round-table session prompt. Like
+    /// `discussTemplateKey`, not a `DocumentKind` — the session has no document.
+    static let roundTableTemplateKey = "round_table"
 
     public func setProjectLaunchSettings(_ s: ProjectLaunchSettings) throws {
         try db.transaction {
@@ -1052,6 +1059,9 @@ public final class Repository {
                                      prompt: s.planPrompt, default: LaunchTemplates.defaultPlanPrompt)
             try upsertLaunchTemplate(projectId: s.projectId, key: Self.discussTemplateKey,
                                      prompt: s.discussPrompt, default: LaunchTemplates.defaultDiscussPrompt)
+            try upsertLaunchTemplate(projectId: s.projectId, key: Self.roundTableTemplateKey,
+                                     prompt: s.roundTablePrompt,
+                                     default: LaunchTemplates.defaultRoundTablePrompt)
         }
     }
 

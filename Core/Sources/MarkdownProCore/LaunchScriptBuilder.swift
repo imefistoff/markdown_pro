@@ -54,6 +54,13 @@ public enum LaunchError: Error, CustomStringConvertible, Equatable {
     }
 }
 
+/// The two document-free launches. They differ only in prompt: one is a
+/// conversation, the other convenes the round table and produces a brief.
+public enum SessionKind: String, Sendable {
+    case discuss
+    case roundTable
+}
+
 /// Composes a launch shell script from a task, its approved document, and the
 /// project's launch settings. Pure and deterministic — the whole surface is
 /// unit-tested without opening a window.
@@ -126,12 +133,14 @@ public struct LaunchScriptBuilder {
     /// with the same context the board card shows. Always plan mode: this is
     /// the "let's talk about it" entry point, not an execution one.
     public static func discussionScript(task: TaskItem,
-                                        settings: ProjectLaunchSettings) throws -> LaunchScript {
+                                        settings: ProjectLaunchSettings,
+                                        sessionKind: SessionKind = .discuss) throws -> LaunchScript {
         guard let repo = settings.repoPath, !repo.isEmpty else { throw LaunchError.noRepoPath }
+        let template = (sessionKind == .roundTable) ? settings.roundTablePrompt : settings.discussPrompt
 
         let slug = worktreeSlug(taskId: task.id, title: task.title)
         let details = task.details.trimmingCharacters(in: .whitespacesAndNewlines)
-        let prompt = substitute(settings.discussPrompt, replacements: [
+        let prompt = substitute(template, replacements: [
             "{task_id}": String(task.id),
             "{task_title}": task.title,
             "{task_details}": details.isEmpty ? "(no description)" : details,

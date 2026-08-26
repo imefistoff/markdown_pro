@@ -63,6 +63,15 @@ public enum LaunchTemplates {
         "before writing any code. Keep the task current with add_progress_note " +
         "and update_task as we go."
 
+    /// The round table: four perspectives, then a brief. The method lives in
+    /// the `round-table` skill, not here — tuning it is editing a document.
+    public static let defaultRoundTablePrompt =
+        "MarkdownPro task {task_id} in project {project} — “{task_title}” " +
+        "({status}, {priority} priority).\n\n{task_details}\n\n" +
+        "Use the round-table skill to explore this from four independent " +
+        "perspectives before any solution is chosen. Synthesize them into a brief " +
+        "and submit it with submit_for_review(kind: \"brief\")."
+
     public static func defaultPrompt(for kind: DocumentKind) -> String? {
         switch kind {
         case .brief: return defaultBriefPrompt
@@ -87,6 +96,8 @@ public struct ProjectLaunchSettings: Sendable, Equatable {
     public var planPrompt: String
     /// Prompt for a document-free session opened on the task itself.
     public var discussPrompt: String
+    /// Prompt for a document-free round-table session opened on the task itself.
+    public var roundTablePrompt: String
 
     public init(projectId: Int64,
                 projectName: String,
@@ -96,7 +107,8 @@ public struct ProjectLaunchSettings: Sendable, Equatable {
                 briefPrompt: String = LaunchTemplates.defaultBriefPrompt,
                 specPrompt: String = LaunchTemplates.defaultSpecPrompt,
                 planPrompt: String = LaunchTemplates.defaultPlanPrompt,
-                discussPrompt: String = LaunchTemplates.defaultDiscussPrompt) {
+                discussPrompt: String = LaunchTemplates.defaultDiscussPrompt,
+                roundTablePrompt: String = LaunchTemplates.defaultRoundTablePrompt) {
         self.projectId = projectId
         self.projectName = projectName
         self.repoPath = repoPath
@@ -106,6 +118,7 @@ public struct ProjectLaunchSettings: Sendable, Equatable {
         self.specPrompt = specPrompt
         self.planPrompt = planPrompt
         self.discussPrompt = discussPrompt
+        self.roundTablePrompt = roundTablePrompt
     }
 
     public func prompt(for kind: DocumentKind) -> String? {
