@@ -964,7 +964,7 @@ public final class Repository {
         public var id: Int64 { document.id }
     }
 
-    /// Proposals awaiting a verdict, newest activity first.
+    /// Documents awaiting a verdict, newest activity first.
     public func reviewQueue() throws -> [ReviewQueueItem] {
         try db.query("""
             SELECT d.*, t.title AS task_title, p.id AS p_id, p.name AS project_name
@@ -974,6 +974,22 @@ public final class Repository {
             WHERE d.kind IN ('proposal', 'brief', 'spec') AND d.state = 'needs_review'
             ORDER BY COALESCE(d.updated_at, d.created_at) DESC, d.id DESC
             """).map { r in
+            ReviewQueueItem(document: linkedDocument(from: r), taskId: r.int("task_id"),
+                            taskTitle: r.string("task_title"), projectId: r.int("p_id"),
+                            projectName: r.string("project_name"))
+        }
+    }
+
+    /// One review row for an arbitrary document, whatever its kind or state —
+    /// what "Open in Review" needs for a document that is not in the queue.
+    public func reviewItem(documentId: Int64) throws -> ReviewQueueItem? {
+        try db.query("""
+            SELECT d.*, t.title AS task_title, p.id AS p_id, p.name AS project_name
+            FROM documents d
+            JOIN tasks t ON t.id = d.task_id
+            JOIN projects p ON p.id = t.project_id
+            WHERE d.id = ?
+            """, [.integer(documentId)]).first.map { r in
             ReviewQueueItem(document: linkedDocument(from: r), taskId: r.int("task_id"),
                             taskTitle: r.string("task_title"), projectId: r.int("p_id"),
                             projectName: r.string("project_name"))

@@ -318,6 +318,18 @@ final class ReviewTests: XCTestCase {
             }
         }
     }
+
+    // Opening a non-queued document for review needs the same row shape the
+    // queue provides (task title, project name), for any document.
+    func testReviewItemForAnyDocument() throws {
+        let docId = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                            path: "/tmp/p.md", title: "Plan", kind: .plan)
+        let item = try repo.reviewItem(documentId: docId)
+        XCTAssertEqual(item?.document.id, docId)
+        XCTAssertEqual(item?.taskId, taskId)
+        XCTAssertEqual(item?.projectName, "P")
+        XCTAssertTrue(try repo.reviewQueue().isEmpty, "still not in the queue")
+    }
 }
 
 extension ReviewTests {
