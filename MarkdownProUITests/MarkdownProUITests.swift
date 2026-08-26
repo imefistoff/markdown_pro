@@ -225,4 +225,31 @@ final class MarkdownProUITests: XCTestCase {
         XCTAssertTrue(el("appearanceMenu").waitForExistence(timeout: 15),
                       "appearance menu should be in the toolbar")
     }
+
+    // #53 — a plan opens for reading and commenting, but nothing can approve it.
+    func testPlanOpensInReviewWithoutVerdictBar() throws {
+        try patchDatabaseAndRelaunch("""
+            INSERT INTO documents (task_id, project_id, path, title, created_at, kind, round, updated_at, uuid)
+            VALUES (3, NULL, '/tmp/mdpro-plan.md', 'plan.md',
+                    '2026-07-29T10:00:00.000Z', 'plan', 1, '2026-07-29T10:00:00.000Z', 'uitest-plan-2');
+            """)
+        try selectProjectAndWaitForBoard("Getting Started")
+        let card = el("taskCard-Drag this card to Done")
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        card.click()
+
+        let row = app.staticTexts["plan.md"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 6), "the plan should be listed on the task")
+        row.rightClick()
+        app.menuItems["Open in Review"].firstMatch.click()
+
+        XCTAssertTrue(el("noVerdictNotice").waitForExistence(timeout: 8),
+                      "a plan must not offer a verdict")
+        XCTAssertFalse(el("approveButton").exists)
+
+        // …and you can get back out of it.
+        el("backToQueueButton").click()
+        XCTAssertTrue(app.staticTexts["Nothing to review"].waitForExistence(timeout: 6),
+                      "leaving the plan should return to the queue, not strand it")
+    }
 }

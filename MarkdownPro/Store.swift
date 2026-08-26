@@ -17,6 +17,9 @@ final class Store: ObservableObject {
     /// sidebar context menu; consumed by ContentView.
     @Published var activeSheet: ActiveSheet?
     @Published private(set) var reviewQueue: [Repository.ReviewQueueItem] = []
+    /// A document opened for review explicitly rather than through the queue
+    /// (a plan, typically). Rendered and annotatable; never given a verdict.
+    @Published var manualReviewDocument: Repository.ReviewQueueItem?
     /// One-shot in-app notification ("Proposal ready: …").
     @Published var toast: String?
     /// Project ids that have a repo path set — gates the Launch button's enabled state.
@@ -513,6 +516,11 @@ final class Store: ObservableObject {
     /// Ask the reader tab to show a file.
     func openInReader(path: String) {
         pendingReaderURL = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+    }
+
+    func openInReview(documentId: Int64) {
+        guard let repo else { return }
+        manualReviewDocument = try? repo.reviewItem(documentId: documentId)
     }
 
     // MARK: - Export / import
