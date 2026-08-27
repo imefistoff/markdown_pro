@@ -19,7 +19,8 @@ struct ReviewCenterView: View {
                 .frame(minWidth: 220, idealWidth: 260, maxWidth: 340)
             if let item = current {
                 ReviewDocumentView(item: item,
-                                   allowsVerdict: item.document.kind.isReviewable) {
+                                   allowsVerdict: item.document.kind.isReviewable
+                                       && item.document.state == .needsReview) {
                     selectedId = store.reviewQueue.first { $0.id != item.id }?.id
                     store.manualReviewDocument = nil
                 }
@@ -31,15 +32,20 @@ struct ReviewCenterView: View {
             }
         }
         .navigationTitle("Review")
-        // A manually-opened document outranks the whole queue; picking a queue
-        // row must win it back, or the Review Center stays stuck on the plan.
-        .onChange(of: selectedId) { _, id in
+    }
+
+    // A manually-opened document outranks the whole queue; picking a queue row
+    // must win it back — even a re-click of the already-selected row, which
+    // `.onChange(of:)` would miss because the id doesn't change (#53 S1).
+    private var selection: Binding<Int64?> {
+        Binding(get: { selectedId }, set: { id in
+            selectedId = id
             if id != nil { store.manualReviewDocument = nil }
-        }
+        })
     }
 
     private var queue: some View {
-        List(store.reviewQueue, selection: $selectedId) { item in
+        List(store.reviewQueue, selection: selection) { item in
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.document.title)
                     .font(.callout)
