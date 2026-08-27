@@ -2,8 +2,10 @@ import Foundation
 
 /// The composed launch, ready to hand to a TerminalLauncher or show in the
 /// confirm sheet. Pure data: no filesystem, no process.
-/// What the launched session is for. Planning and execution run against an
-/// approved document; a discussion runs against the task itself.
+/// What the launched session is for. Planning and execution run against a
+/// document that's ready to launch — approved, for a brief or spec; merely
+/// attached, for a plan, which is never approved (#53). A discussion runs
+/// against the task itself, with no document at all.
 public enum LaunchPurpose: String, Sendable, Equatable {
     case planning
     case execution
@@ -21,7 +23,7 @@ public enum LaunchPurpose: String, Sendable, Equatable {
 public struct LaunchScript: Sendable, Equatable {
     public let taskId: Int64
     public let purpose: LaunchPurpose
-    /// Absolute path to the approved document, or nil for a discussion launch
+    /// Absolute path to the launchable document, or nil for a discussion launch
     /// (there is no document). Existence is checked later, by the confirm
     /// sheet — this builder is pure and checks nothing.
     public let documentPath: String?
@@ -61,9 +63,10 @@ public enum SessionKind: String, Sendable {
     case roundTable
 }
 
-/// Composes a launch shell script from a task, its approved document, and the
-/// project's launch settings. Pure and deterministic — the whole surface is
-/// unit-tested without opening a window.
+/// Composes a launch shell script from a task and a document already cleared
+/// to run — approved for a brief or spec, merely attached for a plan — plus
+/// the project's launch settings. Pure and deterministic — the whole surface
+/// is unit-tested without opening a window.
 public struct LaunchScriptBuilder {
     static let heredocDelimiter = "MDPRO_PROMPT_EOF"
     static let slugMaxLength = 48
