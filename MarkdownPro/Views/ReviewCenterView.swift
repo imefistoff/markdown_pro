@@ -333,7 +333,7 @@ private struct ReviewDocumentView: View {
                 .help("⌘⏎")
                 .accessibilityIdentifier("approveButton")
             } else {
-                Text("Comments only — a plan is never approved")
+                Text("Comments only — no verdict applies here")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("noVerdictNotice")
