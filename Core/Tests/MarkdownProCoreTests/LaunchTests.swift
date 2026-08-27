@@ -120,6 +120,12 @@ extension LaunchTests {
         XCTAssertTrue(LaunchTemplates.defaultRoundTablePrompt.contains("brief"))
     }
 
+    // #53 B1 — comments left on a plan must reach Claude the same way comments
+    // on a brief do, or "Open in Review" on a plan collects feedback nobody reads.
+    func testDefaultPlanPromptNamesGetReviewFeedback() {
+        XCTAssertTrue(LaunchTemplates.defaultPlanPrompt.contains("get_review_feedback"))
+    }
+
     func testNoRepoPathThrows() {
         XCTAssertThrowsError(try LaunchScriptBuilder.script(
             task: task(), document: doc(.plan), settings: settings(repo: nil))) { error in
@@ -438,6 +444,45 @@ final class LaunchRepositoryTests: XCTestCase {
             XCTAssertEqual(try repo.getTask(id: t)?.task.launchKind,
                            try repo.latestLaunchableDocument(taskId: t)?.kind,
                            "disagreement for setup: \(setup)")
+        }
+    }
+
+    // The kind-enumerating SQL sites (launch_kind, latestLaunchableDocument,
+    // reviewQueue()) share one drift risk with two more sites that decide the
+    // same questions in Swift: LaunchScriptBuilder.script's kind guard and
+    // ProjectLaunchSettings.prompt(for:). All four must agree on the launchable
+    // set, and reviewQueue() must independently agree on the reviewable set.
+    // A future DocumentKind that's missed in any one site fails here.
+    func testKindEnumeratingSitesAgreeOnLaunchableAndReviewableSets() throws {
+        let launchSettings = ProjectLaunchSettings(projectId: projectId, projectName: "Markdown Pro",
+                                                    repoPath: "/repo")
+        let task = TaskItem(id: taskId, projectId: projectId, title: "Agreement check", details: "",
+                            status: .todo, priority: .none, dueDate: nil, sortOrder: 0,
+                            createdAt: Date(), updatedAt: Date())
+        let launchableKinds: Set<DocumentKind> = [.brief, .spec, .plan]
+
+        for kind in DocumentKind.allCases {
+            let document = LinkedDocument(id: 1, taskId: taskId, projectId: nil, path: "/repo/doc.md",
+                                          title: "Doc", createdAt: Date(), kind: kind, state: .approved)
+            let scriptSucceeds = (try? LaunchScriptBuilder.script(
+                task: task, document: document, settings: launchSettings)) != nil
+            let hasPrompt = launchSettings.prompt(for: kind) != nil
+
+            XCTAssertEqual(hasPrompt, launchableKinds.contains(kind),
+                           "prompt(for:) disagrees with the launchable set for \(kind.rawValue)")
+            XCTAssertEqual(scriptSucceeds, launchableKinds.contains(kind),
+                           "LaunchScriptBuilder.script disagrees with the launchable set for \(kind.rawValue)")
+
+            let kindTaskId = try repo.createTask(projectId: projectId, title: "queue-\(kind.rawValue)")
+            if kind.isReviewable {
+                _ = try repo.submitForReview(taskId: kindTaskId, path: "/tmp/\(kind.rawValue).md", kind: kind)
+            } else {
+                _ = try repo.attachDocument(taskId: kindTaskId, projectId: nil,
+                                            path: "/tmp/\(kind.rawValue).md", title: nil, kind: kind)
+            }
+            let reachedQueue = try repo.reviewQueue().contains { $0.taskId == kindTaskId }
+            XCTAssertEqual(reachedQueue, kind.isReviewable,
+                           "reviewQueue() disagrees with isReviewable for \(kind.rawValue)")
         }
     }
 

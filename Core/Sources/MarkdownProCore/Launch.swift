@@ -50,7 +50,8 @@ public enum LaunchTemplates {
 
     public static let defaultPlanPrompt =
         "Use the superpowers:subagent-driven-development skill to execute @{doc}. " +
-        "This is MarkdownPro task {task_id} — {task_title}. Call add_progress_note " +
+        "This is MarkdownPro task {task_id} — {task_title}. Call get_review_feedback first " +
+        "and honour the comments on the plan. Call add_progress_note " +
         "as each task lands; call submit_for_review with the final report when done."
 
     /// The "just open a session on this task" prompt: no document, so the task
