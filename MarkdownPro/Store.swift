@@ -52,9 +52,13 @@ final class Store: ObservableObject {
         let script: LaunchScript
         let taskTitle: String
         let warpAvailable: Bool
+        /// The task being launched against. Lets the confirm sheet warn when
+        /// the task is already `.executing` (#53), and — for a document-free
+        /// launch — recompose the script when the round-table checkbox is
+        /// toggled.
+        var task: TaskItem?
         /// Present for document-free launches, so the sheet can recompose the
         /// script when the round-table checkbox is toggled.
-        var task: TaskItem?
         var settings: ProjectLaunchSettings?
     }
 
@@ -466,7 +470,7 @@ final class Store: ObservableObject {
             }
             let script = try LaunchScriptBuilder.script(task: task, document: document, settings: settings)
             activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
-                                                warpAvailable: WarpLauncher.isAvailable))
+                                                warpAvailable: WarpLauncher.isAvailable, task: task))
         } catch {
             errorMessage = "\(error)"
         }

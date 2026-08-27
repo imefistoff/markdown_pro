@@ -132,6 +132,8 @@ struct LaunchConfirmSheet: View {
                     .accessibilityIdentifier("roundTableToggle")
             }
 
+            if request.task?.attention == .executing { alreadyExecutingBand }
+
             if shownScript.isUnsafe { unsafeBand }
 
             ScrollView {
@@ -185,6 +187,27 @@ struct LaunchConfirmSheet: View {
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("launchRunButton")
         }
+    }
+
+    /// Shown when the task is already `.executing` — the normal mid-flow state
+    /// once a plan gets attached while its writing session is still alive
+    /// (#53). Nothing else on the board signals that a session is running, so
+    /// this is the one place a second, colliding launch into the same
+    /// worktree can be caught before it happens. Warns; does not block —
+    /// `LaunchButton` deliberately keeps no `.executing` gate (see its doc
+    /// comment).
+    private var alreadyExecutingBand: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red)
+            Text("This task is already marked Executing — a session may still be running. Launching now starts a second session in the same worktree.")
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.red.opacity(0.12)))
+        .accessibilityIdentifier("alreadyExecutingBand")
     }
 
     private var unsafeBand: some View {
