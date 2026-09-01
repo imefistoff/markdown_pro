@@ -80,23 +80,36 @@ struct SessionTabsView: View {
 
     /// Opens a bare shell in the project's repo. Shared by the `+` tab button
     /// and the empty-state action so branch resolution lives in one place.
+    ///
+    /// Branch resolution (`currentBranch`) runs off the main thread, so the
+    /// session isn't created until it resolves — that keeps the branch label
+    /// correct without ever showing a session with an empty one.
     private func openBareShell() {
         guard let repoPath else { return }
-        focused = registry.openShell(projectId: project.id,
-                                      repoPath: repoPath,
-                                      branch: Self.currentBranch(atRepoPath: repoPath)).id
+        Task {
+            let branch = await Self.currentBranch(atRepoPath: repoPath)
+            focused = registry.openShell(projectId: project.id, repoPath: repoPath, branch: branch).id
+        }
     }
 
     /// `""` on any failure: not a repository, `git` missing, or a detached
     /// HEAD — which `rev-parse --abbrev-ref` reports as the literal string
     /// "HEAD" rather than a branch name.
-    private static func currentBranch(atRepoPath repoPath: String) -> String {
+    ///
+    /// `nonisolated` and `async` so the subprocess runs off the main thread —
+    /// `SessionTabsView` is inferred `@MainActor` from `View`, and `Process.run()`
+    /// plus the synchronous `waitUntilExit()` below would otherwise block the UI
+    /// on anything slower than instant: a stuck `.git/index.lock`, or a repo on a
+    /// hung network mount.
+    private nonisolated static func currentBranch(atRepoPath repoPath: String) async -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["git", "-C", repoPath, "rev-parse", "--abbrev-ref", "HEAD"]
         let output = Pipe()
         process.standardOutput = output
-        process.standardError = Pipe()
+        // Discarded rather than drained: `rev-parse` errors are one short line,
+        // but an unread stderr pipe is a latent hang if that ever changes.
+        process.standardError = FileHandle.nullDevice
         do {
             try process.run()
         } catch {
