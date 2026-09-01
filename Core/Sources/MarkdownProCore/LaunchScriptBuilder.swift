@@ -187,7 +187,7 @@ public struct LaunchScriptBuilder {
     }
 
     /// POSIX single-quote: wrap in '…', escaping embedded single quotes as '\''.
-    static func shellQuoted(_ s: String) -> String {
+    public static func shellQuoted(_ s: String) -> String {
         "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 

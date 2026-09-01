@@ -9,6 +9,12 @@ import MarkdownProCore
 final class SessionRegistry: ObservableObject {
     @Published private(set) var sessions: [TerminalSession] = []
 
+    /// Sweeps launch scripts left behind by a prior run that ended without
+    /// going through `close(_:)` — quit or crash.
+    init() {
+        TerminalSession.sweepLeftoverScripts()
+    }
+
     func sessions(inProject projectId: Int64) -> [TerminalSession] {
         sessions.filter { $0.projectId == projectId }
     }
@@ -51,6 +57,7 @@ final class SessionRegistry: ObservableObject {
     /// session is removed — otherwise every closed tab leaks a shell.
     func close(_ session: TerminalSession) {
         session.view.terminate()
+        session.deleteScript()
         sessions.removeAll { $0.id == session.id }
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftTerm
+import MarkdownProCore
 
 /// One Claude Code session and the terminal it draws into.
 ///
@@ -20,6 +21,9 @@ final class TerminalSession: Identifiable, ObservableObject {
     /// The child's exit status, or nil when it was killed by a signal — which
     /// SwiftTerm reports the same way as a failed wait.
     @Published private(set) var exitCode: Int32?
+    /// The on-disk launch script this session is reading, if any. Set only by
+    /// `startScript(_:in:)` — a plain shell session never writes one.
+    private(set) var scriptURL: URL?
 
     init(projectId: Int64, taskId: Int64? = nil, title: String, branch: String) {
         self.projectId = projectId
@@ -55,31 +59,54 @@ final class TerminalSession: Identifiable, ObservableObject {
     /// -v claude'` prints the path). An interactive shell won't run a script
     /// path as a positional argument, so it goes to `sh` via `-c` instead.
     func startScript(_ script: String, in workingDirectory: String) throws {
-        let directory = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("MarkdownPro/launch", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: Self.launchDirectory, withIntermediateDirectories: true)
 
-        let file = directory.appendingPathComponent("session-\(id.uuidString).sh")
+        let file = Self.launchDirectory.appendingPathComponent("session-\(id.uuidString).sh")
         try script.write(to: file, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        scriptURL = file
 
         let shell = Self.userShell
         view.startProcess(executable: shell,
-                          args: ["-i", "-l", "-c", "sh " + Self.shellQuoted(file.path)],
+                          args: ["-i", "-l", "-c", "sh " + LaunchScriptBuilder.shellQuoted(file.path)],
                           environment: Self.environment(sessionID: id),
                           execName: "-" + (shell as NSString).lastPathComponent,
                           currentDirectory: workingDirectory)
+    }
+
+    /// Deletes this session's on-disk launch script, if it wrote one. Safe to
+    /// call once the PTY is torn down — `SessionRegistry.close(_:)` does so
+    /// right after `view.terminate()`, once the shell can no longer read it.
+    func deleteScript() {
+        guard let scriptURL else { return }
+        try? FileManager.default.removeItem(at: scriptURL)
     }
 
     private static var userShell: String {
         ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
     }
 
-    /// POSIX single-quote escaping. Mirrors `LaunchScriptBuilder.shellQuoted`,
-    /// which is internal to `Core` and not visible from the app target.
-    private static func shellQuoted(_ s: String) -> String {
-        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    static var launchDirectory: URL {
+        FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("MarkdownPro/launch", isDirectory: true)
+    }
+
+    /// Deletes leftover `session-*.sh` scripts from sessions that never closed
+    /// cleanly — the app quit or crashed, so `deleteScript()` never ran. Every
+    /// session dies with the app (see `SessionRegistry`), so any such file at
+    /// launch names a process that no longer exists.
+    ///
+    /// Matches the `session-` prefix only: `WarpLauncher` writes
+    /// `markdownpro-task-<id>.sh` into this same directory for sessions that
+    /// deliberately outlive the app, and those must survive this sweep.
+    static func sweepLeftoverScripts() {
+        let fileManager = FileManager.default
+        guard let entries = try? fileManager.contentsOfDirectory(at: launchDirectory,
+                                                                  includingPropertiesForKeys: nil) else { return }
+        for url in entries where url.lastPathComponent.hasPrefix("session-") && url.pathExtension == "sh" {
+            try? fileManager.removeItem(at: url)
+        }
     }
 
     /// The app's own environment plus a terminal type and the session id.
