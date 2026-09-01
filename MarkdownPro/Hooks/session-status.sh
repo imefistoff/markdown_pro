@@ -26,7 +26,7 @@ target="${directory}/${MARKDOWNPRO_SESSION}.status"
 temporary="${target}.tmp.$$"
 
 # Written whole, then renamed: the watcher must never read a half-written file.
-printf '%s %s\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$temporary" 2>/dev/null || exit 0
+printf '%s %s\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$temporary" 2>/dev/null || { rm -f "$temporary" 2>/dev/null; exit 0; }
 mv -f "$temporary" "$target" 2>/dev/null || rm -f "$temporary" 2>/dev/null
 
 exit 0
