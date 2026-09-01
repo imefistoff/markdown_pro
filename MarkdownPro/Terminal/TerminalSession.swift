@@ -166,9 +166,27 @@ final class TerminalSession: Identifiable, ObservableObject {
     /// under it. SIGHUP is the signal closing a terminal window sends, and a
     /// shell forwards it to its jobs; with it, both went.
     func terminate() {
-        let pid = view.process?.shellPid ?? 0
         exitMonitor?.cancel()
         exitMonitor = nil
+
+        // Once `hasExited` is true, `exitMonitor` (or SwiftTerm's own delegate
+        // callback) has already reaped this session's child, so its pid has
+        // gone back to the OS's pool. The machine can and does recycle pids
+        // within a session's lifetime, so a pid we still remember may now
+        // name an unrelated process the user owns, or a live child of a
+        // different, newer session. There is nothing of ours left to signal
+        // at that pid, and signalling it anyway risks reaching whoever holds
+        // it now — up to and including `reap()`'s SIGKILL after the grace
+        // period. That also rules out SwiftTerm's `view.terminate()`: it
+        // sends the same pid its own SIGTERM and never clears `shellPid`
+        // afterward (`LocalProcess.swift`), and its `io?.close()` — still
+        // wanted here to release the pty descriptor — is not reachable
+        // without it through SwiftTerm's public API. Skipping it leaks that
+        // one descriptor on an already-dead tab, which is the safer side of
+        // this trade against a live signal hitting a stranger's process.
+        guard !hasExited else { return }
+
+        let pid = view.process?.shellPid ?? 0
         view.terminate()
         guard pid > 0 else { return }
         kill(pid, SIGHUP)
