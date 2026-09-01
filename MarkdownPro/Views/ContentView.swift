@@ -173,7 +173,10 @@ struct ContentView: View {
             Text(store.errorMessage ?? "")
         }
         .onChange(of: store.activeEnvironment) { _, _ in
+            // Switching closes every session (see `SidebarView.switchEnvironment`),
+            // so neither the selection nor the focused tab can still be valid.
             selection = .stats
+            focusedSession = nil
         }
     }
 }
@@ -310,7 +313,7 @@ struct SidebarView: View {
                     Menu {
                         Picker("Environment", selection: Binding(
                             get: { store.activeEnvironment },
-                            set: { store.switchEnvironment($0) }
+                            set: { switchEnvironment(to: $0) }
                         )) {
                             ForEach(AppEnvironment.allCases, id: \.self) { env in
                                 SwiftUI.Label(env.label, systemImage: env.icon).tag(env)
@@ -352,6 +355,31 @@ struct SidebarView: View {
         .sheet(isPresented: $showNewProject) {
             NewProjectSheet()
         }
+    }
+
+    /// Switches environment, ending every session first.
+    ///
+    /// Sessions are keyed by project id alone, and each environment numbers its
+    /// projects from 1, so a session that outlived the switch would either
+    /// vanish from the sidebar with its shell still running against the old
+    /// environment's repository, or reappear under whichever unrelated project
+    /// inherited its id. A context switch ends them, exactly as a quit does.
+    ///
+    /// The teardown follows the switch rather than leading it: `switchEnvironment`
+    /// rolls back and reports an error if the new database will not open, and
+    /// nothing should have been killed for a switch that did not happen.
+    private func switchEnvironment(to environment: AppEnvironment) {
+        guard environment != store.activeEnvironment else { return }
+        if registry.hasRunningSessions {
+            guard RunningSessionsAlert.confirm(
+                    runningCount: registry.runningCount,
+                    consequence: "Switching environment stops every running Claude Code session. This can't be undone.",
+                    proceedTitle: "Switch Anyway")
+            else { return }
+        }
+        store.switchEnvironment(environment)
+        guard store.activeEnvironment == environment else { return }
+        registry.closeAll()
     }
 
     private func toggleExpanded(_ projectId: Int64) {
