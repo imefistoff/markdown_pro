@@ -5,14 +5,26 @@ import MarkdownProCore
 @main
 struct MarkdownProApp: App {
     @StateObject private var store = Store()
-    @StateObject private var sessions = SessionRegistry()
+    @StateObject private var sessions: SessionRegistry
+    @StateObject private var sessionStatus: SessionStatusWatcher
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+    /// Wires `sessions.onClose` to `sessionStatus.forget` once, at construction,
+    /// rather than on every view appearance.
+    init() {
+        let sessions = SessionRegistry()
+        let sessionStatus = SessionStatusWatcher()
+        sessions.onClose = sessionStatus.forget
+        _sessions = StateObject(wrappedValue: sessions)
+        _sessionStatus = StateObject(wrappedValue: sessionStatus)
+    }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(sessions)
+                .environmentObject(sessionStatus)
                 .frame(minWidth: 1080, minHeight: 660)
         }
         .commands {

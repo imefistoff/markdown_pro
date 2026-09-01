@@ -9,6 +9,11 @@ import MarkdownProCore
 final class SessionRegistry: ObservableObject {
     @Published private(set) var sessions: [TerminalSession] = []
 
+    /// Set by the app to `SessionStatusWatcher.forget`. The registry only
+    /// announces a close; it does not hold a reference to the watcher, so the
+    /// two stay independent of each other.
+    var onClose: ((UUID) -> Void)?
+
     /// Sweeps launch scripts left behind by a prior run that ended without
     /// going through `close(_:)` — quit or crash.
     init() {
@@ -59,5 +64,6 @@ final class SessionRegistry: ObservableObject {
         session.view.terminate()
         session.deleteScript()
         sessions.removeAll { $0.id == session.id }
+        onClose?(session.id)
     }
 }

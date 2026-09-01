@@ -195,6 +195,7 @@ private struct DocumentRender: View {
 struct SidebarView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var registry: SessionRegistry
+    @EnvironmentObject private var sessionStatus: SessionStatusWatcher
     @Binding var selection: SidebarItem?
     @ObservedObject var docs: DocumentsModel
     @State private var showNewProject = false
@@ -268,7 +269,7 @@ struct SidebarView: View {
                     if expandedProjects.contains(project.id) {
                         ForEach(sessions) { session in
                             HStack(spacing: 7) {
-                                SessionDot(state: nil)
+                                SessionDot(state: sessionStatus.states[session.id])
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(session.title).lineLimit(1)
                                     if !session.branch.isEmpty {
