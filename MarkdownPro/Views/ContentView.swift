@@ -158,6 +158,7 @@ struct ContentView: View {
             case .launch(let request):
                 LaunchConfirmSheet(request: request)
                     .environmentObject(store)
+                    .environmentObject(registry)
             case .projectSettings(let id):
                 ProjectSettingsSheet(projectId: id)
                     .environmentObject(store)

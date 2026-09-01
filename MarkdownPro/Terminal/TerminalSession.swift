@@ -41,8 +41,45 @@ final class TerminalSession: Identifiable, ObservableObject {
                           currentDirectory: workingDirectory)
     }
 
+    /// Runs a composed launch script in a login shell.
+    ///
+    /// The script is written to disk rather than passed with `-c` because it
+    /// contains a heredoc; `LaunchScriptBuilder` already guarantees the prompt
+    /// cannot break heredoc containment.
+    ///
+    /// Interactive (`-i`), not just login (`-l`): measured directly rather than
+    /// assumed. `zsh -l <script>` is a *non-interactive* login shell — it reads
+    /// `/etc/zprofile` and `~/.zprofile` but not `~/.zshrc` — and on this
+    /// machine `claude` is on PATH only via `~/.zshrc`
+    /// (`zsh -l -c 'command -v claude'` prints nothing; `zsh -i -l -c 'command
+    /// -v claude'` prints the path). An interactive shell won't run a script
+    /// path as a positional argument, so it goes to `sh` via `-c` instead.
+    func startScript(_ script: String, in workingDirectory: String) throws {
+        let directory = FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("MarkdownPro/launch", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let file = directory.appendingPathComponent("session-\(id.uuidString).sh")
+        try script.write(to: file, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+
+        let shell = Self.userShell
+        view.startProcess(executable: shell,
+                          args: ["-i", "-l", "-c", "sh " + Self.shellQuoted(file.path)],
+                          environment: Self.environment(sessionID: id),
+                          execName: "-" + (shell as NSString).lastPathComponent,
+                          currentDirectory: workingDirectory)
+    }
+
     private static var userShell: String {
         ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+    }
+
+    /// POSIX single-quote escaping. Mirrors `LaunchScriptBuilder.shellQuoted`,
+    /// which is internal to `Core` and not visible from the app target.
+    private static func shellQuoted(_ s: String) -> String {
+        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// The app's own environment plus a terminal type and the session id.

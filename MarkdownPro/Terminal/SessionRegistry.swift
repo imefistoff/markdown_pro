@@ -29,6 +29,22 @@ final class SessionRegistry: ObservableObject {
         return session
     }
 
+    /// `LaunchScript` carries no project id (it is a `Core` type, and `Core`
+    /// must not change to add one), so the caller passes it in — both call
+    /// sites already hold the `TaskItem` it comes from.
+    @discardableResult
+    func open(script: LaunchScript,
+              title: String,
+              projectId: Int64) throws -> TerminalSession {
+        let session = TerminalSession(projectId: projectId,
+                                      taskId: script.taskId,
+                                      title: "#\(script.taskId) \(title)",
+                                      branch: script.worktreeSlug ?? "")
+        try session.startScript(script.script, in: script.repoPath)
+        sessions.append(session)
+        return session
+    }
+
     /// Dropping the session does not end its process: the master PTY stays open
     /// and the child survives indefinitely (measured in Task 2). `terminate()`
     /// closes the descriptor and signals the child, so it must run before the

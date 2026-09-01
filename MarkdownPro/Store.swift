@@ -48,11 +48,11 @@ final class Store: ObservableObject {
     struct LaunchRequest {
         let script: LaunchScript
         let taskTitle: String
+        let projectId: Int64
         let warpAvailable: Bool
     }
 
     private(set) var repo: Repository?
-    private let launcher: TerminalLauncher = WarpLauncher()
     private var lastDataVersion: Int64 = 0
     private var timer: Timer?
 
@@ -459,6 +459,7 @@ final class Store: ObservableObject {
             }
             let script = try LaunchScriptBuilder.script(task: task, document: document, settings: settings)
             activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
+                                                projectId: task.projectId,
                                                 warpAvailable: WarpLauncher.isAvailable))
         } catch {
             errorMessage = "\(error)"
@@ -474,17 +475,35 @@ final class Store: ObservableObject {
             let settings = try repo.projectLaunchSettings(task.projectId)
             let script = try LaunchScriptBuilder.discussionScript(task: task, settings: settings)
             activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
+                                                projectId: task.projectId,
                                                 warpAvailable: WarpLauncher.isAvailable))
         } catch {
             errorMessage = "\(error)"
         }
     }
 
-    /// Run the composed script and record the launch (attention → executing).
-    func confirmLaunch(_ request: LaunchRequest) {
+    /// Run the composed script in a new tab and record the launch
+    /// (attention → executing).
+    func confirmLaunch(_ request: LaunchRequest, in registry: SessionRegistry) {
         guard let repo else { return }
         do {
-            try launcher.launch(request.script)
+            try registry.open(script: request.script,
+                              title: request.taskTitle,
+                              projectId: request.projectId)
+            try repo.recordLaunch(taskId: request.script.taskId, purpose: request.script.purpose)
+            activeSheet = nil
+            refresh()
+        } catch {
+            errorMessage = "Launch failed: \(error)"
+        }
+    }
+
+    /// The escape hatch: a session that must outlive the app, since in-app
+    /// sessions die with it.
+    func launchInWarp(_ request: LaunchRequest) {
+        guard let repo else { return }
+        do {
+            try WarpLauncher().launch(request.script)
             try repo.recordLaunch(taskId: request.script.taskId, purpose: request.script.purpose)
             activeSheet = nil
             refresh()
