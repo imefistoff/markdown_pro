@@ -9,6 +9,9 @@ enum SidebarItem: Hashable {
     /// A project's terminals. `.project` keeps meaning the task board, which
     /// moves behind the dashboard button on the row.
     case projectTerminals(Int64)
+    /// One session. Selecting it opens its project's tab strip with this tab
+    /// focused.
+    case session(UUID)
 }
 
 /// User-selectable window appearance, persisted across launches.
@@ -73,6 +76,7 @@ extension AppEnvironment {
 
 struct ContentView: View {
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var registry: SessionRegistry
     @StateObject private var docs = DocumentsModel()
     @State private var selection: SidebarItem? = .stats
     @State private var focusedSession: UUID?
@@ -102,6 +106,13 @@ struct ContentView: View {
                 } else {
                     ContentUnavailableView("Project not found", systemImage: "folder.badge.questionmark")
                 }
+            case .session(let sessionID):
+                if let session = registry.session(id: sessionID),
+                   let project = store.projects.first(where: { $0.id == session.projectId }) {
+                    SessionTabsView(project: project, focused: $focusedSession)
+                } else {
+                    ContentUnavailableView("Session ended", systemImage: "terminal")
+                }
             }
         }
         .preferredColorScheme(AppAppearance(rawValue: appearanceRaw)?.colorScheme)
@@ -128,6 +139,7 @@ struct ContentView: View {
         .animation(.easeInOut(duration: 0.25), value: store.toast)
         .onChange(of: selection) { _, sel in
             if case .document(let path) = sel { docs.activate(path) }
+            if case .session(let id) = sel { focusedSession = id }
         }
         .onChange(of: store.pendingReaderURL) { _, url in
             guard let url else { return }
@@ -181,6 +193,7 @@ private struct DocumentRender: View {
 
 struct SidebarView: View {
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var registry: SessionRegistry
     @Binding var selection: SidebarItem?
     @ObservedObject var docs: DocumentsModel
     @State private var showNewProject = false
@@ -201,37 +214,58 @@ struct SidebarView: View {
             documentsSection
             Section("Projects") {
                 ForEach(store.projects) { project in
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(Color(hex: project.color))
-                            .frame(width: 9, height: 9)
-                        Text(project.name)
-                            .lineLimit(1)
-                        Spacer()
-                        if project.taskCount > 0 {
-                            Text("\(Int((project.progress * 100).rounded()))%")
+                    DisclosureGroup {
+                        ForEach(registry.sessions(inProject: project.id)) { session in
+                            HStack(spacing: 7) {
+                                SessionDot(state: nil)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(session.title).lineLimit(1)
+                                    if !session.branch.isEmpty {
+                                        Text(session.branch)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+                            .tag(SidebarItem.session(session.id))
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(Color(hex: project.color))
+                                .frame(width: 9, height: 9)
+                            Text(project.name)
+                                .lineLimit(1)
+                            Spacer()
+                            Text("\(registry.sessions(inProject: project.id).count)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
-                        }
-                    }
-                    .tag(SidebarItem.projectTerminals(project.id))
-                    .accessibilityIdentifier("projectRow-\(project.name)")
-                    .contextMenu {
-                        Button("Open Dashboard") { selection = .project(project.id) }
-                        Divider()
-                        Button("Project Settings…") {
-                            store.activeSheet = .projectSettings(project.id)
-                        }
-                        Button("Export…") {
-                            store.activeSheet = .export(preselected: [project.id])
-                        }
-                        Divider()
-                        Button("Delete Project", role: .destructive) {
-                            if selection == .project(project.id) || selection == .projectTerminals(project.id) {
-                                selection = .stats
+                            Button {
+                                selection = .project(project.id)
+                            } label: {
+                                Image(systemName: "square.grid.2x2")
                             }
-                            store.deleteProject(id: project.id)
+                            .buttonStyle(.borderless)
+                            .help("Open the task board")
+                            .accessibilityIdentifier("projectDashboard-\(project.name)")
+                        }
+                        .tag(SidebarItem.projectTerminals(project.id))
+                        .accessibilityIdentifier("projectRow-\(project.name)")
+                        .contextMenu {
+                            Button("Project Settings…") {
+                                store.activeSheet = .projectSettings(project.id)
+                            }
+                            Button("Export…") {
+                                store.activeSheet = .export(preselected: [project.id])
+                            }
+                            Divider()
+                            Button("Delete Project", role: .destructive) {
+                                if case .project(project.id) = selection { selection = .stats }
+                                if case .projectTerminals(project.id) = selection { selection = .stats }
+                                store.deleteProject(id: project.id)
+                            }
                         }
                     }
                 }
