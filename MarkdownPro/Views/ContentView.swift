@@ -260,9 +260,7 @@ struct SidebarView: View {
                         }
                         Divider()
                         Button("Delete Project", role: .destructive) {
-                            if case .project(project.id) = selection { selection = .stats }
-                            if case .projectTerminals(project.id) = selection { selection = .stats }
-                            store.deleteProject(id: project.id)
+                            deleteProject(project)
                         }
                     }
 
@@ -362,6 +360,33 @@ struct SidebarView: View {
         } else {
             expandedProjects.insert(projectId)
         }
+    }
+
+    /// Tears down what this feature attached to `project` before the row (and
+    /// its tasks) disappear from the database.
+    ///
+    /// A live session left in the registry would leak its shell under an id
+    /// nothing can reach again, so every one closes through
+    /// `SessionRegistry.close(_:)` — the only path that also terminates the
+    /// pty and deletes its launch script. `expandedProjects` must forget the
+    /// id too: `Database.swift:87` declares `id INTEGER PRIMARY KEY` with no
+    /// `AUTOINCREMENT`, so SQLite can hand this id to the next project
+    /// created, which would otherwise render pre-expanded.
+    private func deleteProject(_ project: Project) {
+        let projectSessions = registry.sessions(inProject: project.id)
+        for session in projectSessions { registry.close(session) }
+
+        switch selection {
+        case .project(project.id), .projectTerminals(project.id):
+            selection = .stats
+        case .session(let id) where projectSessions.contains(where: { $0.id == id }):
+            selection = .stats
+        default:
+            break
+        }
+
+        expandedProjects.remove(project.id)
+        store.deleteProject(id: project.id)
     }
 
     /// The document navigator, inlined into the sidebar. Folders disclose their

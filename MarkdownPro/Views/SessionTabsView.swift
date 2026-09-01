@@ -7,10 +7,14 @@ import MarkdownProCore
 struct SessionTabsView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var registry: SessionRegistry
+    @EnvironmentObject private var sessionStatus: SessionStatusWatcher
     let project: Project
     /// Which tab is focused. Bound to the sidebar so selecting a session row
     /// focuses its tab.
     @Binding var focused: UUID?
+    /// A close request on a session that is mid-run, held until the user
+    /// answers the confirmation dialog below.
+    @State private var pendingClose: TerminalSession?
 
     private var sessions: [TerminalSession] { registry.sessions(inProject: project.id) }
     private var repoPath: String? {
@@ -26,6 +30,16 @@ struct SessionTabsView: View {
         }
         .onAppear(perform: focusSomething)
         .onChange(of: sessions.count) { _, _ in focusSomething() }
+        .confirmationDialog("This session is still working.",
+                             isPresented: Binding(get: { pendingClose != nil },
+                                                  set: { if !$0 { pendingClose = nil } }),
+                             presenting: pendingClose) { session in
+            Button("Close and stop it", role: .destructive) {
+                registry.close(session)
+                pendingClose = nil
+            }
+            Button("Keep it open", role: .cancel) { pendingClose = nil }
+        }
     }
 
     private var tabStrip: some View {
@@ -35,7 +49,7 @@ struct SessionTabsView: View {
                     SessionTabButton(session: session,
                                       isFocused: session.id == focused,
                                       onSelect: { focused = session.id },
-                                      onClose: { registry.close(session) })
+                                      onClose: { requestClose(session) })
                 }
                 Button(action: openBareShell) {
                     Image(systemName: "plus")
@@ -126,6 +140,17 @@ struct SessionTabsView: View {
               !branch.isEmpty, branch != "HEAD"
         else { return "" }
         return branch
+    }
+
+    /// Closing a tab mid-run kills its shell outright, so a session Claude is
+    /// still working on asks first; anything else (idle, blocked, ended, or
+    /// unknown) closes immediately.
+    private func requestClose(_ session: TerminalSession) {
+        if sessionStatus.states[session.id] == .working {
+            pendingClose = session
+        } else {
+            registry.close(session)
+        }
     }
 
     /// Keeps the focus valid: a closed tab hands focus to whatever is left.
