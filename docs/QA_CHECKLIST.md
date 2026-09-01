@@ -240,8 +240,10 @@ and register it in `~/.claude/settings.json` on `UserPromptSubmit` (`working`),
 `PermissionRequest` and `Notification`/`idle_prompt` (`blocked`), `Stop` (`idle`) and
 `SessionEnd` (`ended`) — appending into the existing `Notification`/`PermissionRequest`
 arrays so the `afplay` hooks already there survive. Use two projects, each with a repo
-path set in **Project Settings…**, and one task ready to **Launch**. `ps -ef | grep -- -zsh`
-(or Activity Monitor) is the pid check several items below refer to.
+path set in **Project Settings…**, and one task ready to **Launch**.
+`ps -ef | grep -E 'claude|-zsh' | grep -v grep` is the pid check several items below
+refer to; a `Z` state or a `<defunct>` line means the process was killed but never
+reaped, which counts as still there.
 
 - [ ] A project with no `repoPath` set shows "Set a repository path in Project
       Settings…" in place of a terminal, on both the empty state and the `+`
@@ -266,6 +268,9 @@ path set in **Project Settings…**, and one task ready to **Launch**. `ps -ef |
 - [ ] Two projects each running a session stay independent: input typed in
       one pane never appears in the other, and each project's session list
       shows only its own sessions.
+- [ ] Click back and forth between two projects that have the **same** number
+      of sessions: the selected project's pane always shows a terminal with
+      exactly one tab highlighted — never a tab strip over an empty pane.
 - [ ] **Open in Warp** still opens a Warp window running the script and
       creates no tab in the app.
 - [ ] Clicking a project row opens its terminals; clicking the dashboard
@@ -282,12 +287,22 @@ path set in **Project Settings…**, and one task ready to **Launch**. `ps -ef |
 - [ ] A session started via **Open in Warp** produces no sidebar row and
       writes no file under
       `~/Library/Application Support/MarkdownPro/sessions/`.
-- [ ] Closing a tab whose dot is 🟠 (working) shows a confirmation dialog;
-      **Keep it open** leaves it running, **Close and stop it** closes it.
-      Closing a tab in any other state (or with no dot at all) closes
-      immediately, no dialog.
-- [ ] Closing one tab kills only that tab's shell — its pid disappears from
-      `ps` — while the app and the project's other tabs keep running.
+- [ ] Closing a tab whose process is still running shows a confirmation —
+      whatever its dot says, and including a bare shell with no dot at all;
+      **Keep it open** leaves it running, **Close and stop it** closes it. A
+      tab that has already ended (it carries the ended band) closes with no
+      dialog.
+- [ ] Closing one tab kills only that tab's session, and leaves nothing
+      behind. Note the pid of the `claude` the tab is running first
+      (`pgrep -f claude`); after closing, `ps -p <pid>` says "no such process"
+      — **not** a `<defunct>` line, which is a killed but unreaped child. The
+      app and the project's other tabs keep running.
+- [ ] Close the tab that is currently selected in the sidebar: the pane shows
+      the project's remaining tabs, never a "Session ended" dead end while the
+      project still has live ones.
+- [ ] A session that ends by itself keeps its tab and gains a band across the
+      top of the pane. In a bare shell, `exit 3` reads *Session ended
+      (exit 3)*; a plain `exit` reads *Session ended*.
 - [ ] Quitting the app (⌘Q) with any session still running shows a
       confirmation naming the count; **Cancel** leaves the app open with
       every session untouched, **Quit Anyway** quits and every session's pid
@@ -296,11 +311,26 @@ path set in **Project Settings…**, and one task ready to **Launch**. `ps -ef |
       sessions removes every one of their pids from `ps`, and the detail pane
       falls back to **Progress** — never "Session ended" or "Project not
       found".
+- [ ] With a session running in Prod, switch to **Dev**: the confirmation
+      names the running count. **Cancel** leaves both the environment and the
+      session alone. **Switch Anyway** switches and ends every session — no
+      session row under any Dev project (including a Dev project that happens
+      to have the same id), no tab strip, and none of their pids left in `ps`.
+- [ ] Quit with two tabs open and one **Open in Warp** session still running,
+      then relaunch. `~/Library/Application Support/MarkdownPro/sessions/` is
+      empty, `launch/` holds no `session-*.sh`, and `launch/markdownpro-task-*.sh`
+      is untouched with its Warp session still alive.
+- [ ] `kill -9` the app (`pkill -9 -f MarkdownPro.app`) with two sessions
+      running: no `claude` and no shell from either session survives it.
+- [ ] With the status hook **not** installed, every dot stays hollow for every
+      session and, five seconds in, its tooltip says the hook may not be
+      installed. Closing a tab whose agent is mid-run still asks for
+      confirmation, and nothing else about the terminal changes.
 - [ ] VoiceOver on a project row: it still announces as a selectable list
       row, with its position and selected state, after
       `.accessibilityElement(children: .contain)`.
 - [ ] `MarkdownProUITests` runs, and the five tests that call
-      `selectProjectAndWaitForBoard` **pass** rather than report a skip.
-- [ ] Known gap, observe only — do not fix: double-clicking the `+` tab
-      button fast enough can open two shells at once, because nothing guards
-      against a second tap landing before the first shell finishes starting.
+      `selectProjectAndWaitForBoard` **pass** rather than report a skip. Note
+      they exercise the board, reached through the row's dashboard button —
+      no test here drives a terminal, so a green suite says nothing about this
+      section.
