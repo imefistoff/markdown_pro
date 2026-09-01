@@ -1,8 +1,15 @@
 # MarkdownPro — working notes for Claude Code
 
-Fully local macOS app: Linear-style task manager + markdown reader, plus
-an MCP server so Claude Code can drive the task board. No network
-features, no external Swift dependencies anywhere.
+macOS app: Linear-style task manager + markdown reader, plus an MCP
+server so Claude Code can drive the task board. Data lives in a local
+SQLite file; GitHub sync is optional. Use third-party Swift packages
+where a library beats hand-rolling one.
+
+## Git
+
+Claude may run state-changing git commands **in this repository only** —
+commit, branch, worktree. This overrides the global read-only-git rule, which
+still holds everywhere else. Push and merge to `main` stay the user's.
 
 ## Layout
 
