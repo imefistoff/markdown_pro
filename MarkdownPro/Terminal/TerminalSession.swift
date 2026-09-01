@@ -2,6 +2,29 @@ import Foundation
 import SwiftTerm
 import MarkdownProCore
 
+/// How a child process ended.
+enum SessionTermination: Equatable {
+    case exit(Int32)
+    case signal(Int32)
+    /// Gone, but its status could not be read.
+    case unknown
+}
+
+extension SessionTermination {
+    /// SwiftTerm hands over the whole `wait(2)` status word rather than an exit
+    /// code — measured: a shell that exits 3 arrives here as 768 — and nil when
+    /// it could not wait for the child at all.
+    init(waitStatus: Int32?) {
+        guard let status = waitStatus else { self = .unknown; return }
+        switch status & 0o177 {
+        case 0: self = .exit((status >> 8) & 0xff)
+        // 0o177 marks a stopped child, which has not ended at all.
+        case 0o177: self = .unknown
+        case let signal: self = .signal(signal)
+        }
+    }
+}
+
 /// One Claude Code session and the terminal it draws into.
 ///
 /// The view is owned by the session, not by SwiftUI: the child process lives
@@ -15,15 +38,27 @@ final class TerminalSession: Identifiable, ObservableObject {
     /// Shown under the title in the sidebar. The worktree slug for a task
     /// session, the checked-out branch for a bare shell.
     let branch: String
+    /// When the session was created. The status dot reads it to tell "nothing
+    /// has reported yet" from "nothing is ever going to report".
+    let startedAt = Date()
     let view = LocalProcessTerminalView(frame: .zero)
 
     @Published private(set) var hasExited = false
-    /// The child's exit status, or nil when it was killed by a signal — which
-    /// SwiftTerm reports the same way as a failed wait.
-    @Published private(set) var exitCode: Int32?
+    /// How the child ended. Nil while it is still running.
+    @Published private(set) var termination: SessionTermination?
     /// The on-disk launch script this session is reading, if any. Set only by
     /// `startScript(_:in:)` — a plain shell session never writes one.
     private(set) var scriptURL: URL?
+
+    private var didStart = false
+    /// Watches the child for exit.
+    ///
+    /// SwiftTerm's own notification is not enough: measured, an interactive
+    /// shell that exits by itself reaches EOF on the pty before its process
+    /// source fires, and that path cancels the source without telling the
+    /// delegate (the call is commented out in `LocalProcess.childProcessRead`).
+    /// A tab whose shell had ended would look exactly like a live one.
+    private var exitMonitor: DispatchSourceProcess?
 
     init(projectId: Int64, taskId: Int64? = nil, title: String, branch: String) {
         self.projectId = projectId
@@ -33,16 +68,27 @@ final class TerminalSession: Identifiable, ObservableObject {
         view.processDelegate = self
     }
 
+    /// The single meaning of "running" this app uses, for both the quit and the
+    /// tab-close confirmations: the child process is alive.
+    ///
+    /// Deliberately not the hook-reported status. The hook is optional, so
+    /// reading confirmations off it silently switches them all off on a machine
+    /// where it is not installed — and what a confirmation protects, an agent
+    /// with work in flight, dies either way.
+    var isRunning: Bool { !hasExited }
+
     /// Starts an interactive login shell. Login, because PATH must be the
     /// user's for `claude` to resolve — the same reason `WarpLauncher` runs its
     /// script inside a Warp shell rather than through `Process`.
     func startShell(in workingDirectory: String) {
+        guard claimStart() else { return }
         let shell = Self.userShell
         view.startProcess(executable: shell,
                           args: [],
                           environment: Self.environment(sessionID: id),
                           execName: "-" + (shell as NSString).lastPathComponent,
                           currentDirectory: workingDirectory)
+        monitorExit()
     }
 
     /// Runs a composed launch script in a login shell.
@@ -59,6 +105,7 @@ final class TerminalSession: Identifiable, ObservableObject {
     /// -v claude'` prints the path). An interactive shell won't run a script
     /// path as a positional argument, so it goes to `sh` via `-c` instead.
     func startScript(_ script: String, in workingDirectory: String) throws {
+        guard claimStart() else { return }
         try FileManager.default.createDirectory(at: Self.launchDirectory, withIntermediateDirectories: true)
 
         let file = Self.launchDirectory.appendingPathComponent("session-\(id.uuidString).sh")
@@ -72,11 +119,89 @@ final class TerminalSession: Identifiable, ObservableObject {
                           environment: Self.environment(sessionID: id),
                           execName: "-" + (shell as NSString).lastPathComponent,
                           currentDirectory: workingDirectory)
+        monitorExit()
     }
+
+    /// True the first time only. A session spawns once: a second call — a
+    /// double-clicked `+`, a retried launch — would leave the first child
+    /// running with nothing holding its pty.
+    private func claimStart() -> Bool {
+        guard !didStart else { return false }
+        didStart = true
+        return true
+    }
+
+    private func monitorExit() {
+        let pid = view.process?.shellPid ?? 0
+        guard pid > 0 else { return }
+        let monitor = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+        // `weak self`: the session owns the monitor, and the monitor's handler
+        // would otherwise own the session right back.
+        monitor.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                var status: Int32 = 0
+                let reaped = waitpid(pid, &status, WNOHANG)
+                self?.recordExit(reaped == pid ? SessionTermination(waitStatus: status) : .unknown)
+            }
+        }
+        monitor.resume()
+        exitMonitor = monitor
+    }
+
+    /// First writer wins: this monitor and SwiftTerm's delegate callback race
+    /// for the same child, and only whichever `waitpid`s first has the status.
+    private func recordExit(_ status: SessionTermination) {
+        guard !hasExited else { return }
+        termination = status
+        hasExited = true
+    }
+
+    /// Ends the child process and reaps it.
+    ///
+    /// SwiftTerm's own `terminate()` is not enough, measured both ways on this
+    /// branch. It sends SIGTERM, which an interactive zsh ignores by design,
+    /// and its `DispatchIO.close()` leaves the pty master open while a read is
+    /// outstanding — so no SIGHUP follows either, and a closed bare shell was
+    /// found still running five seconds later with its `claude` child alive
+    /// under it. SIGHUP is the signal closing a terminal window sends, and a
+    /// shell forwards it to its jobs; with it, both went.
+    func terminate() {
+        let pid = view.process?.shellPid ?? 0
+        exitMonitor?.cancel()
+        exitMonitor = nil
+        view.terminate()
+        guard pid > 0 else { return }
+        kill(pid, SIGHUP)
+        Self.reap(pid)
+    }
+
+    /// Waits for `pid` off the main actor, because `waitpid` blocks and the
+    /// child has only just been signalled.
+    ///
+    /// Something has to: SwiftTerm's only `waitpid` sits in the callback its
+    /// `terminate()` cancels on the way out, so every closed tab would
+    /// otherwise leave a `<defunct>` entry for the life of the app. SIGKILL
+    /// after the grace period bounds a child that will not hang up.
+    private nonisolated static func reap(_ pid: pid_t) {
+        DispatchQueue.global(qos: .utility).async {
+            var status: Int32 = 0
+            let deadline = Date().addingTimeInterval(hangupGrace)
+            while Date() < deadline {
+                let reaped = waitpid(pid, &status, WNOHANG)
+                if reaped == pid { return }
+                if reaped < 0 && errno != EINTR { return }
+                usleep(50_000)
+            }
+            kill(pid, SIGKILL)
+            while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
+        }
+    }
+
+    private static let hangupGrace: TimeInterval = 3
 
     /// Deletes this session's on-disk launch script, if it wrote one. Safe to
     /// call once the PTY is torn down — `SessionRegistry.close(_:)` does so
-    /// right after `view.terminate()`, once the shell can no longer read it.
+    /// right after `terminate()`, once the shell can no longer read it.
     func deleteScript() {
         guard let scriptURL else { return }
         try? FileManager.default.removeItem(at: scriptURL)
@@ -128,8 +253,7 @@ final class TerminalSession: Identifiable, ObservableObject {
 // `DispatchQueue.main`, so the runtime main-actor check it inserts always holds.
 extension TerminalSession: @preconcurrency LocalProcessTerminalViewDelegate {
     func processTerminated(source: TerminalView, exitCode: Int32?) {
-        self.exitCode = exitCode
-        hasExited = true
+        recordExit(SessionTermination(waitStatus: exitCode))
     }
 
     func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}

@@ -29,7 +29,14 @@ final class SessionRegistry: ObservableObject {
     }
 
     var hasRunningSessions: Bool {
-        sessions.contains { !$0.hasExited }
+        sessions.contains { $0.isRunning }
+    }
+
+    /// Named on the quit and environment-switch confirmations, so it has to
+    /// agree with `hasRunningSessions` — see `TerminalSession.isRunning` for
+    /// what "running" means here.
+    var runningCount: Int {
+        sessions.filter { $0.isRunning }.count
     }
 
     @discardableResult
@@ -57,13 +64,21 @@ final class SessionRegistry: ObservableObject {
     }
 
     /// Dropping the session does not end its process: the master PTY stays open
-    /// and the child survives indefinitely (measured in Task 2). `terminate()`
-    /// closes the descriptor and signals the child, so it must run before the
-    /// session is removed — otherwise every closed tab leaks a shell.
+    /// and the child survives indefinitely (measured in Task 2). Ending it is
+    /// `TerminalSession.terminate()`'s job, and it must run before the session
+    /// is removed — otherwise every closed tab leaks a shell.
     func close(_ session: TerminalSession) {
-        session.view.terminate()
+        session.terminate()
         session.deleteScript()
         sessions.removeAll { $0.id == session.id }
         onClose?(session.id)
+    }
+
+    /// Ends every session, for the boundaries none of them may cross: today,
+    /// switching environment. Sessions are keyed by project id alone, and each
+    /// environment numbers its projects from 1, so a survivor would attach
+    /// itself to an unrelated project's row.
+    func closeAll() {
+        for session in sessions { close(session) }
     }
 }
