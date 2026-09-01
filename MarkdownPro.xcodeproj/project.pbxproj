@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		AA000000000000000000000A /* MarkdownProCore in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000B /* MarkdownProCore */; };
+		AA000000000000000000002B /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000002D /* SwiftTerm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -44,6 +45,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA000000000000000000000A /* MarkdownProCore in Frameworks */,
+				AA000000000000000000002B /* SwiftTerm in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -96,6 +98,7 @@
 			name = MarkdownPro;
 			packageProductDependencies = (
 				AA000000000000000000000B /* MarkdownProCore */,
+				AA000000000000000000002D /* SwiftTerm */,
 			);
 			productName = MarkdownPro;
 			productReference = AA0000000000000000000005 /* MarkdownPro.app */;
@@ -154,6 +157,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				AA000000000000000000000C /* XCLocalSwiftPackageReference "Core" */,
+				AA000000000000000000002C /* XCRemoteSwiftPackageReference "SwiftTerm" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AA0000000000000000000004 /* Products */;
@@ -450,10 +454,26 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		AA000000000000000000002C /* XCRemoteSwiftPackageReference "SwiftTerm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/migueldeicaza/SwiftTerm.git";
+			requirement = {
+				kind = exactVersion;
+				version = 1.11.2;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		AA000000000000000000000B /* MarkdownProCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MarkdownProCore;
+		};
+		AA000000000000000000002D /* SwiftTerm */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA000000000000000000002C /* XCRemoteSwiftPackageReference "SwiftTerm" */;
+			productName = SwiftTerm;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

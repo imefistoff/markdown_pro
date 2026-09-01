@@ -44,10 +44,12 @@ final class MarkdownProUITests: XCTestCase {
         el("column-backlog").exists || app.staticTexts["Backlog"].firstMatch.exists
     }
 
-    /// Selects a sidebar project and waits for its board to appear. Clicking a
-    /// SwiftUI NavigationSplitView sidebar row is not reliably drivable through
-    /// XCUITest; if it won't take, skip (this flow is covered by the live pass
-    /// and the Core unit tests) rather than report a false failure.
+    /// Selects a sidebar project and waits for its board to appear. Selecting the
+    /// row itself opens the project's terminals, so the board comes from the row's
+    /// "Open Dashboard" context-menu entry. Clicking a SwiftUI NavigationSplitView
+    /// sidebar row is not reliably drivable through XCUITest; if it won't take,
+    /// skip (this flow is covered by the live pass and the Core unit tests) rather
+    /// than report a false failure.
     private func selectProjectAndWaitForBoard(_ name: String) throws {
         let matches = app.staticTexts.matching(identifier: name)
         XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 12), "project '\(name)' not found")
@@ -55,10 +57,12 @@ final class MarkdownProUITests: XCTestCase {
             matches.allElementsBoundByIndex.filter { $0.exists }
                 .min(by: { $0.frame.minX < $1.frame.minX }) ?? matches.firstMatch
         }
-        leftmostRow().click()
-        if boardIsShowing() || el("column-backlog").waitForExistence(timeout: 6) { return }
-        leftmostRow().doubleClick()
-        if boardIsShowing() || el("column-backlog").waitForExistence(timeout: 6) { return }
+        leftmostRow().rightClick()
+        let openDashboard = app.menuItems["Open Dashboard"].firstMatch
+        if openDashboard.waitForExistence(timeout: 6) {
+            openDashboard.click()
+            if boardIsShowing() || el("column-backlog").waitForExistence(timeout: 6) { return }
+        }
         throw XCTSkip("Sidebar row selection isn't drivable via XCUITest here; board flow is covered by the live QA pass and RepositoryTests.")
     }
 

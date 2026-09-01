@@ -6,6 +6,9 @@ enum SidebarItem: Hashable {
     case review
     case document(String)   // a markdown file path, selected in the sidebar
     case project(Int64)
+    /// A project's terminals. `.project` keeps meaning the task board, which
+    /// moves behind the dashboard button on the row.
+    case projectTerminals(Int64)
 }
 
 /// User-selectable window appearance, persisted across launches.
@@ -92,6 +95,12 @@ struct ContentView: View {
                 } else {
                     ContentUnavailableView("Project not found", systemImage: "folder.badge.questionmark")
                 }
+            case .projectTerminals(let id):
+                if let project = store.projects.first(where: { $0.id == id }) {
+                    ProjectTerminalHost(project: project)
+                } else {
+                    ContentUnavailableView("Project not found", systemImage: "folder.badge.questionmark")
+                }
             }
         }
         .preferredColorScheme(AppAppearance(rawValue: appearanceRaw)?.colorScheme)
@@ -169,6 +178,33 @@ private struct DocumentRender: View {
     }
 }
 
+/// One terminal for one project. Replaced by `SessionTabsView` in the next task.
+private struct ProjectTerminalHost: View {
+    @EnvironmentObject private var store: Store
+    let project: Project
+    @State private var session: TerminalSession?
+
+    var body: some View {
+        Group {
+            if let session {
+                TerminalPane(session: session)
+            } else {
+                ContentUnavailableView("No repository path",
+                                       systemImage: "folder.badge.questionmark",
+                                       description: Text("Set one in Project Settings to open a terminal here."))
+            }
+        }
+        .onAppear {
+            guard session == nil,
+                  let path = store.projectLaunchSettings(project.id)?.repoPath,
+                  !path.isEmpty else { return }
+            let new = TerminalSession(projectId: project.id, title: "shell", branch: "")
+            new.startShell(in: path)
+            session = new
+        }
+    }
+}
+
 struct SidebarView: View {
     @EnvironmentObject private var store: Store
     @Binding var selection: SidebarItem?
@@ -205,9 +241,11 @@ struct SidebarView: View {
                                 .monospacedDigit()
                         }
                     }
-                    .tag(SidebarItem.project(project.id))
+                    .tag(SidebarItem.projectTerminals(project.id))
                     .accessibilityIdentifier("projectRow-\(project.name)")
                     .contextMenu {
+                        Button("Open Dashboard") { selection = .project(project.id) }
+                        Divider()
                         Button("Project Settings…") {
                             store.activeSheet = .projectSettings(project.id)
                         }
@@ -216,7 +254,9 @@ struct SidebarView: View {
                         }
                         Divider()
                         Button("Delete Project", role: .destructive) {
-                            if case .project(project.id) = selection { selection = .stats }
+                            if selection == .project(project.id) || selection == .projectTerminals(project.id) {
+                                selection = .stats
+                            }
                             store.deleteProject(id: project.id)
                         }
                     }
