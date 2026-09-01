@@ -80,6 +80,11 @@ struct ContentView: View {
     @StateObject private var docs = DocumentsModel()
     @State private var selection: SidebarItem? = .stats
     @State private var focusedSession: UUID?
+    /// Whose terminals the detail pane is showing. Held separately because a
+    /// session selection outlives the session: closing the tab that is selected
+    /// in the sidebar must leave the pane on that project's remaining tabs
+    /// rather than on a dead end.
+    @State private var terminalsProject: Int64?
     @AppStorage("appAppearance") private var appearanceRaw = AppAppearance.system.rawValue
 
     var body: some View {
@@ -102,14 +107,20 @@ struct ContentView: View {
                 }
             case .projectTerminals(let id):
                 if let project = store.projects.first(where: { $0.id == id }) {
+                    // `.id(project.id)` on both terminal cases, because they share one
+                    // structural slot: without it a project switch updates the view in
+                    // place, `onAppear` never runs again, and the focused tab — plus any
+                    // pending close dialog — stays pointed at the project just left.
                     SessionTabsView(project: project, focused: $focusedSession)
+                        .id(project.id)
                 } else {
                     ContentUnavailableView("Project not found", systemImage: "folder.badge.questionmark")
                 }
             case .session(let sessionID):
-                if let session = registry.session(id: sessionID),
-                   let project = store.projects.first(where: { $0.id == session.projectId }) {
+                if let projectId = registry.session(id: sessionID)?.projectId ?? terminalsProject,
+                   let project = store.projects.first(where: { $0.id == projectId }) {
                     SessionTabsView(project: project, focused: $focusedSession)
+                        .id(project.id)
                 } else {
                     ContentUnavailableView("Session ended", systemImage: "terminal")
                 }
@@ -138,8 +149,17 @@ struct ContentView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: store.toast)
         .onChange(of: selection) { _, sel in
-            if case .document(let path) = sel { docs.activate(path) }
-            if case .session(let id) = sel { focusedSession = id }
+            switch sel {
+            case .document(let path):
+                docs.activate(path)
+            case .projectTerminals(let id):
+                terminalsProject = id
+            case .session(let id):
+                focusedSession = id
+                terminalsProject = registry.session(id: id)?.projectId ?? terminalsProject
+            default:
+                break
+            }
         }
         .onChange(of: store.pendingReaderURL) { _, url in
             guard let url else { return }
