@@ -13,6 +13,9 @@ final class Store: ObservableObject {
     @Published var errorMessage: String?
     /// Set when another view asks the reader to open a file.
     @Published var pendingReaderURL: URL?
+    /// Set when a session is opened from the model — a task launch — and the
+    /// sidebar should move to it. Same shape as `pendingReaderURL`.
+    @Published var pendingSessionSelection: UUID?
     /// Which modal the app is showing, if any. Set by the File menu and the
     /// sidebar context menu; consumed by ContentView.
     @Published var activeSheet: ActiveSheet?
@@ -482,16 +485,19 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Run the composed script in a new tab and record the launch
+    /// Run the composed script in a new tab, select it, and record the launch
     /// (attention → executing).
     func confirmLaunch(_ request: LaunchRequest, in registry: SessionRegistry) {
         guard let repo else { return }
         do {
-            try registry.open(script: request.script,
-                              title: request.taskTitle,
-                              projectId: request.projectId)
+            let session = try registry.open(script: request.script,
+                                            title: request.taskTitle,
+                                            projectId: request.projectId)
             try repo.recordLaunch(taskId: request.script.taskId, purpose: request.script.purpose)
             activeSheet = nil
+            // Launching is the moment the tab matters most; leaving the user on
+            // the board hides the thing they just started.
+            pendingSessionSelection = session.id
             refresh()
         } catch {
             errorMessage = "Launch failed: \(error)"

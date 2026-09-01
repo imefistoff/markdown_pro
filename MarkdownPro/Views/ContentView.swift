@@ -167,6 +167,11 @@ struct ContentView: View {
             docs.ensureFolder(for: url.path)
             selection = .document(url.path)
         }
+        .onChange(of: store.pendingSessionSelection) { _, id in
+            guard let id else { return }
+            store.pendingSessionSelection = nil
+            selection = .session(id)
+        }
         .sheet(item: $store.activeSheet) { sheet in
             switch sheet {
             case .export(let preselected):
@@ -374,6 +379,11 @@ struct SidebarView: View {
         }
         .sheet(isPresented: $showNewProject) {
             NewProjectSheet()
+        }
+        .onChange(of: selection) { _, item in
+            guard case .session(let id) = item,
+                  let session = registry.session(id: id) else { return }
+            expandedProjects.insert(session.projectId)
         }
     }
 
