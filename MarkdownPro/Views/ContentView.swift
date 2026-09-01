@@ -247,6 +247,7 @@ struct SidebarView: View {
                         .accessibilityIdentifier("projectDashboard-\(project.name)")
                     }
                     .tag(SidebarItem.projectTerminals(project.id))
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("projectRow-\(project.name)")
                     .contextMenu {
                         Button("Project Settings…") {
