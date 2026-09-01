@@ -7,14 +7,16 @@ import MarkdownProCore
 struct SessionTabsView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var registry: SessionRegistry
-    @EnvironmentObject private var sessionStatus: SessionStatusWatcher
     let project: Project
     /// Which tab is focused. Bound to the sidebar so selecting a session row
     /// focuses its tab.
     @Binding var focused: UUID?
-    /// A close request on a session that is mid-run, held until the user
-    /// answers the confirmation dialog below.
+    /// A close request on a running session, held until the user answers the
+    /// confirmation dialog below.
     @State private var pendingClose: TerminalSession?
+    /// Set while `openBareShell()` waits on `git`. Without it a second click
+    /// lands before the first shell exists, and opens a second one.
+    @State private var isOpeningShell = false
 
     private var sessions: [TerminalSession] { registry.sessions(inProject: project.id) }
     private var repoPath: String? {
@@ -28,9 +30,9 @@ struct SessionTabsView: View {
             Divider()
             content
         }
-        .onAppear(perform: focusSomething)
-        .onChange(of: sessions.count) { _, _ in focusSomething() }
-        .confirmationDialog("This session is still working.",
+        .onAppear(perform: reconcileFocus)
+        .onChange(of: sessions.count) { _, _ in reconcileFocus() }
+        .confirmationDialog("Closing stops this session's process.",
                              isPresented: Binding(get: { pendingClose != nil },
                                                   set: { if !$0 { pendingClose = nil } }),
                              presenting: pendingClose) { session in
@@ -70,7 +72,7 @@ struct SessionTabsView: View {
         } else {
             ZStack {
                 ForEach(sessions) { session in
-                    TerminalPane(session: session)
+                    SessionPane(session: session)
                         .opacity(session.id == focused ? 1 : 0)
                         .allowsHitTesting(session.id == focused)
                 }
@@ -99,9 +101,15 @@ struct SessionTabsView: View {
     /// session isn't created until it resolves — that keeps the branch label
     /// correct without ever showing a session with an empty one.
     private func openBareShell() {
-        guard let repoPath else { return }
+        guard let repoPath, !isOpeningShell else { return }
+        isOpeningShell = true
         Task {
+            defer { isOpeningShell = false }
             let branch = await Self.currentBranch(atRepoPath: repoPath)
+            // The project can be deleted while `git` runs. A session opened for
+            // a row that no longer exists would be unreachable and uncloseable,
+            // and would still hold the quit confirmation open forever.
+            guard store.projects.contains(where: { $0.id == project.id }) else { return }
             focused = registry.openShell(projectId: project.id, repoPath: repoPath, branch: branch).id
         }
     }
@@ -142,27 +150,59 @@ struct SessionTabsView: View {
         return branch
     }
 
-    /// Closing a tab mid-run kills its shell outright, so a session Claude is
-    /// still working on asks first; anything else (idle, blocked, ended, or
-    /// unknown) closes immediately.
+    /// Closing a tab kills its shell outright, so a session whose process is
+    /// still alive asks first; one that has already ended closes immediately.
     private func requestClose(_ session: TerminalSession) {
-        if sessionStatus.states[session.id] == .working {
+        if session.isRunning {
             pendingClose = session
         } else {
             registry.close(session)
         }
     }
 
-    /// Keeps the focus valid: a closed tab hands focus to whatever is left.
-    private func focusSomething() {
+    /// Keeps the focus valid: a closed tab, or a switch to another project,
+    /// hands focus to whatever is in front of the user now.
+    private func reconcileFocus() {
         guard focused == nil || !sessions.contains(where: { $0.id == focused }) else { return }
         focused = sessions.first?.id
     }
 }
 
-/// One tab. `@ObservedObject` so a session's `hasExited`/`exitCode` can drive
-/// this row once a later task renders them here — a plain `let` parameter
-/// would silently never redraw when those change.
+/// One session's terminal, plus the band that marks a process that has ended.
+///
+/// `@ObservedObject` because the registry's array does not change when a child
+/// exits — only the session does, so a plain `let` would never redraw.
+private struct SessionPane: View {
+    @ObservedObject var session: TerminalSession
+
+    var body: some View {
+        TerminalPane(session: session)
+            .overlay(alignment: .top) {
+                if session.hasExited { endedBand }
+            }
+    }
+
+    private var endedBand: some View {
+        Text(endedDescription)
+            .font(.callout)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity)
+            .background(.thickMaterial)
+            .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var endedDescription: String {
+        switch session.termination {
+        case .exit(let code) where code != 0: return "Session ended (exit \(code))"
+        case .signal(let number): return "Session ended (signal \(number))"
+        default: return "Session ended"
+        }
+    }
+}
+
+/// One tab. `@ObservedObject` so a session's `hasExited` can drive this row
+/// once a later task renders it here — a plain `let` parameter would silently
+/// never redraw when it changes.
 private struct SessionTabButton: View {
     @ObservedObject var session: TerminalSession
     let isFocused: Bool
