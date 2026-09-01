@@ -5,12 +5,14 @@ import MarkdownProCore
 @main
 struct MarkdownProApp: App {
     @StateObject private var store = Store()
+    @StateObject private var sessions = SessionRegistry()
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(store)
+                .environmentObject(sessions)
                 .frame(minWidth: 1080, minHeight: 660)
         }
         .commands {

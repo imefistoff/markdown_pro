@@ -75,6 +75,7 @@ struct ContentView: View {
     @EnvironmentObject private var store: Store
     @StateObject private var docs = DocumentsModel()
     @State private var selection: SidebarItem? = .stats
+    @State private var focusedSession: UUID?
     @AppStorage("appAppearance") private var appearanceRaw = AppAppearance.system.rawValue
 
     var body: some View {
@@ -97,7 +98,7 @@ struct ContentView: View {
                 }
             case .projectTerminals(let id):
                 if let project = store.projects.first(where: { $0.id == id }) {
-                    ProjectTerminalHost(project: project)
+                    SessionTabsView(project: project, focused: $focusedSession)
                 } else {
                     ContentUnavailableView("Project not found", systemImage: "folder.badge.questionmark")
                 }
@@ -175,33 +176,6 @@ private struct DocumentRender: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle((path as NSString).lastPathComponent)
             .navigationSubtitle((path as NSString).deletingLastPathComponent)
-    }
-}
-
-/// One terminal for one project. Replaced by `SessionTabsView` in the next task.
-private struct ProjectTerminalHost: View {
-    @EnvironmentObject private var store: Store
-    let project: Project
-    @State private var session: TerminalSession?
-
-    var body: some View {
-        Group {
-            if let session {
-                TerminalPane(session: session)
-            } else {
-                ContentUnavailableView("No repository path",
-                                       systemImage: "folder.badge.questionmark",
-                                       description: Text("Set one in Project Settings to open a terminal here."))
-            }
-        }
-        .onAppear {
-            guard session == nil,
-                  let path = store.projectLaunchSettings(project.id)?.repoPath,
-                  !path.isEmpty else { return }
-            let new = TerminalSession(projectId: project.id, title: "shell", branch: "")
-            new.startShell(in: path)
-            session = new
-        }
     }
 }
 
