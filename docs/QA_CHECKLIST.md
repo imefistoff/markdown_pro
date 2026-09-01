@@ -275,7 +275,7 @@ path set in **Project Settings…**, and one task ready to **Launch**. `ps -ef |
       without selecting the row.
 - [ ] With the hook installed, a launched session's dot goes 🟠 (orange)
       while Claude works a turn, 🔵 (blue) while it waits on you for a
-      permission prompt, ⚪ (hollow) once a turn finishes, and ⚫ (dim) after
+      permission prompt, ⚪ (faded) once a turn finishes, and ⚫ (dim) after
       `/exit` or the session otherwise ends.
 - [ ] A bare shell's dot stays hollow for its whole life — it fires no hooks,
       which is correct, not a bug.
