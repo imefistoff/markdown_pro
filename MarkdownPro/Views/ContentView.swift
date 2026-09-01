@@ -295,7 +295,8 @@ struct SidebarView: View {
                     if expandedProjects.contains(project.id) {
                         ForEach(sessions) { session in
                             HStack(spacing: 7) {
-                                SessionDot(state: sessionStatus.states[session.id])
+                                SessionDot(state: sessionStatus.states[session.id],
+                                           startedAt: session.startedAt)
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(session.title).lineLimit(1)
                                     if !session.branch.isEmpty {
