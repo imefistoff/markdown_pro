@@ -197,6 +197,7 @@ struct SidebarView: View {
     @Binding var selection: SidebarItem?
     @ObservedObject var docs: DocumentsModel
     @State private var showNewProject = false
+    @State private var expandedProjects: Set<Int64> = []
     @AppStorage("appAppearance") private var appearanceRaw = AppAppearance.system.rawValue
 
     private var appearance: AppAppearance { AppAppearance(rawValue: appearanceRaw) ?? .system }
@@ -214,8 +215,56 @@ struct SidebarView: View {
             documentsSection
             Section("Projects") {
                 ForEach(store.projects) { project in
-                    DisclosureGroup {
-                        ForEach(registry.sessions(inProject: project.id)) { session in
+                    let sessions = registry.sessions(inProject: project.id)
+                    HStack(spacing: 8) {
+                        Button {
+                            toggleExpanded(project.id)
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(expandedProjects.contains(project.id) ? 90 : 0))
+                                .frame(width: 12)
+                        }
+                        .buttonStyle(.borderless)
+                        Circle()
+                            .fill(Color(hex: project.color))
+                            .frame(width: 9, height: 9)
+                        Text(project.name)
+                            .lineLimit(1)
+                        Spacer()
+                        Text("\(sessions.count)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                        Button {
+                            selection = .project(project.id)
+                        } label: {
+                            Image(systemName: "square.grid.2x2")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Open the task board")
+                        .accessibilityIdentifier("projectDashboard-\(project.name)")
+                    }
+                    .tag(SidebarItem.projectTerminals(project.id))
+                    .accessibilityIdentifier("projectRow-\(project.name)")
+                    .contextMenu {
+                        Button("Project Settings…") {
+                            store.activeSheet = .projectSettings(project.id)
+                        }
+                        Button("Export…") {
+                            store.activeSheet = .export(preselected: [project.id])
+                        }
+                        Divider()
+                        Button("Delete Project", role: .destructive) {
+                            if case .project(project.id) = selection { selection = .stats }
+                            if case .projectTerminals(project.id) = selection { selection = .stats }
+                            store.deleteProject(id: project.id)
+                        }
+                    }
+
+                    if expandedProjects.contains(project.id) {
+                        ForEach(sessions) { session in
                             HStack(spacing: 7) {
                                 SessionDot(state: nil)
                                 VStack(alignment: .leading, spacing: 0) {
@@ -228,44 +277,8 @@ struct SidebarView: View {
                                     }
                                 }
                             }
+                            .padding(.leading, 20)
                             .tag(SidebarItem.session(session.id))
-                        }
-                    } label: {
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(Color(hex: project.color))
-                                .frame(width: 9, height: 9)
-                            Text(project.name)
-                                .lineLimit(1)
-                            Spacer()
-                            Text("\(registry.sessions(inProject: project.id).count)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                            Button {
-                                selection = .project(project.id)
-                            } label: {
-                                Image(systemName: "square.grid.2x2")
-                            }
-                            .buttonStyle(.borderless)
-                            .help("Open the task board")
-                            .accessibilityIdentifier("projectDashboard-\(project.name)")
-                        }
-                        .tag(SidebarItem.projectTerminals(project.id))
-                        .accessibilityIdentifier("projectRow-\(project.name)")
-                        .contextMenu {
-                            Button("Project Settings…") {
-                                store.activeSheet = .projectSettings(project.id)
-                            }
-                            Button("Export…") {
-                                store.activeSheet = .export(preselected: [project.id])
-                            }
-                            Divider()
-                            Button("Delete Project", role: .destructive) {
-                                if case .project(project.id) = selection { selection = .stats }
-                                if case .projectTerminals(project.id) = selection { selection = .stats }
-                                store.deleteProject(id: project.id)
-                            }
                         }
                     }
                 }
@@ -337,6 +350,14 @@ struct SidebarView: View {
         }
         .sheet(isPresented: $showNewProject) {
             NewProjectSheet()
+        }
+    }
+
+    private func toggleExpanded(_ projectId: Int64) {
+        if expandedProjects.contains(projectId) {
+            expandedProjects.remove(projectId)
+        } else {
+            expandedProjects.insert(projectId)
         }
     }
 
