@@ -8,7 +8,9 @@ struct ReviewCenterView: View {
     @State private var selectedId: Int64?
 
     private var current: Repository.ReviewQueueItem? {
-        store.reviewQueue.first { $0.id == selectedId } ?? store.reviewQueue.first
+        store.manualReviewDocument
+            ?? store.reviewQueue.first { $0.id == selectedId }
+            ?? store.reviewQueue.first
     }
 
     var body: some View {
@@ -16,9 +18,11 @@ struct ReviewCenterView: View {
             queue
                 .frame(minWidth: 220, idealWidth: 260, maxWidth: 340)
             if let item = current {
-                ReviewDocumentView(item: item) {
-                    // Verdict issued — auto-advance to the next proposal.
+                ReviewDocumentView(item: item,
+                                   allowsVerdict: item.document.kind.isReviewable
+                                       && item.document.state == .needsReview) {
                     selectedId = store.reviewQueue.first { $0.id != item.id }?.id
+                    store.manualReviewDocument = nil
                 }
                 .id(item.id) // reset per-document state when switching
             } else {
@@ -30,8 +34,18 @@ struct ReviewCenterView: View {
         .navigationTitle("Review")
     }
 
+    // A manually-opened document outranks the whole queue; picking a queue row
+    // must win it back — even a re-click of the already-selected row, which
+    // `.onChange(of:)` would miss because the id doesn't change (#53 S1).
+    private var selection: Binding<Int64?> {
+        Binding(get: { selectedId }, set: { id in
+            selectedId = id
+            if id != nil { store.manualReviewDocument = nil }
+        })
+    }
+
     private var queue: some View {
-        List(store.reviewQueue, selection: $selectedId) { item in
+        List(store.reviewQueue, selection: selection) { item in
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.document.title)
                     .font(.callout)
@@ -78,6 +92,9 @@ struct ReviewCenterView: View {
 private struct ReviewDocumentView: View {
     @EnvironmentObject private var store: Store
     let item: Repository.ReviewQueueItem
+    /// False for a document opened on demand that no verdict applies to (a
+    /// plan): it renders and annotates, but nothing may approve it.
+    let allowsVerdict: Bool
     let onVerdict: () -> Void
 
     @State private var markdown = ""
@@ -300,20 +317,29 @@ private struct ReviewDocumentView: View {
             Button { confirmDiscard = true } label: { Image(systemName: "trash") }
                 .help("Discard — remove this document from review without a verdict")
                 .accessibilityIdentifier("discardButton")
-            Button("Reject") { confirmReject = true }
-                .accessibilityIdentifier("rejectButton")
-            Button("Request Changes") { verdict(.requestChanges) }
-                .disabled(currentComments.isEmpty)
-                .keyboardShortcut(.return, modifiers: [.command, .shift])
-                .help("⌘⇧⏎ — needs at least one comment")
-                .accessibilityIdentifier("requestChangesButton")
-            Button("Approve") {
-                if currentComments.isEmpty { verdict(.approve) } else { confirmApproveWithComments = true }
+            if allowsVerdict {
+                Button("Reject") { confirmReject = true }
+                    .accessibilityIdentifier("rejectButton")
+                Button("Request Changes") { verdict(.requestChanges) }
+                    .disabled(currentComments.isEmpty)
+                    .keyboardShortcut(.return, modifiers: [.command, .shift])
+                    .help("⌘⇧⏎ — needs at least one comment")
+                    .accessibilityIdentifier("requestChangesButton")
+                Button("Approve") {
+                    if currentComments.isEmpty { verdict(.approve) } else { confirmApproveWithComments = true }
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.return, modifiers: .command)
+                .help("⌘⏎")
+                .accessibilityIdentifier("approveButton")
+            } else {
+                Text("Comments only — no verdict applies here")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("noVerdictNotice")
+                Button("Back to queue") { store.manualReviewDocument = nil }
+                    .accessibilityIdentifier("backToQueueButton")
             }
-            .buttonStyle(.borderedProminent)
-            .keyboardShortcut(.return, modifiers: .command)
-            .help("⌘⏎")
-            .accessibilityIdentifier("approveButton")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)

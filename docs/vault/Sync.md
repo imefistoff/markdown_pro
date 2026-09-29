@@ -17,7 +17,7 @@ Optional **GitHub-only** sync so a board can follow you across Macs. Local write
 - **`SyncEngine.swift`** — drives push/pull, cursors, adoption.
 - **`SyncModels.swift` / `SyncState.swift` / `SyncClock.swift`** — op records, cursors/state, logical clock.
 - **`SyncReplayer.swift`** — replays adopted ops into the local `Repository`.
-- App side: `MarkdownPro/Views/SyncSettingsView.swift`, `Store.swift` transport selection, `KeychainTokenStore.swift` (+ `Core` uses it for the token).
+- App side: `MarkdownPro/Views/AppSettingsView.swift`, `Store.swift` transport selection, `KeychainTokenStore.swift` (+ `Core` uses it for the token).
 
 ## Token & security
 The GitHub token is kept in the **macOS Keychain** (`KeychainTokenStore`), not the DB or defaults. Keychain errors are surfaced to the user rather than swallowed.

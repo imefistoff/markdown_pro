@@ -80,6 +80,14 @@ struct ProjectSettingsSheet: View {
                                  isDefault: s.wrappedValue.discussPrompt == LaunchTemplates.defaultDiscussPrompt) {
                     s.wrappedValue.discussPrompt = LaunchTemplates.defaultDiscussPrompt
                 }
+                templateSection("Brief prompt (writes the spec)", text: s.briefPrompt,
+                                 isDefault: s.wrappedValue.briefPrompt == LaunchTemplates.defaultBriefPrompt) {
+                    s.wrappedValue.briefPrompt = LaunchTemplates.defaultBriefPrompt
+                }
+                templateSection("Round-table prompt (session checkbox)", text: s.roundTablePrompt,
+                                 isDefault: s.wrappedValue.roundTablePrompt == LaunchTemplates.defaultRoundTablePrompt) {
+                    s.wrappedValue.roundTablePrompt = LaunchTemplates.defaultRoundTablePrompt
+                }
             }
             .padding(16)
         }

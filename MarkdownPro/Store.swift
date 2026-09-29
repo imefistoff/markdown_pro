@@ -17,6 +17,9 @@ final class Store: ObservableObject {
     /// sidebar context menu; consumed by ContentView.
     @Published var activeSheet: ActiveSheet?
     @Published private(set) var reviewQueue: [Repository.ReviewQueueItem] = []
+    /// A document opened for review explicitly rather than through the queue
+    /// (a plan, typically). Rendered and annotatable; never given a verdict.
+    @Published var manualReviewDocument: Repository.ReviewQueueItem?
     /// One-shot in-app notification ("Proposal ready: …").
     @Published var toast: String?
     /// Project ids that have a repo path set — gates the Launch button's enabled state.
@@ -49,6 +52,14 @@ final class Store: ObservableObject {
         let script: LaunchScript
         let taskTitle: String
         let warpAvailable: Bool
+        /// The task being launched against. Lets the confirm sheet warn when
+        /// the task is already `.executing` (#53), and — for a document-free
+        /// launch — recompose the script when the round-table checkbox is
+        /// toggled.
+        var task: TaskItem?
+        /// Present for document-free launches, so the sheet can recompose the
+        /// script when the round-table checkbox is toggled.
+        var settings: ProjectLaunchSettings?
     }
 
     private(set) var repo: Repository?
@@ -453,13 +464,13 @@ final class Store: ObservableObject {
         guard let repo else { return }
         do {
             let settings = try repo.projectLaunchSettings(task.projectId)
-            guard let document = try repo.latestApprovedDocument(taskId: task.id) else {
-                errorMessage = "No approved document to launch for this task."
+            guard let document = try repo.latestLaunchableDocument(taskId: task.id) else {
+                errorMessage = "No launchable document for this task."
                 return
             }
             let script = try LaunchScriptBuilder.script(task: task, document: document, settings: settings)
             activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
-                                                warpAvailable: WarpLauncher.isAvailable))
+                                                warpAvailable: WarpLauncher.isAvailable, task: task))
         } catch {
             errorMessage = "\(error)"
         }
@@ -474,18 +485,28 @@ final class Store: ObservableObject {
             let settings = try repo.projectLaunchSettings(task.projectId)
             let script = try LaunchScriptBuilder.discussionScript(task: task, settings: settings)
             activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
-                                                warpAvailable: WarpLauncher.isAvailable))
+                                                warpAvailable: WarpLauncher.isAvailable,
+                                                task: task, settings: settings))
         } catch {
             errorMessage = "\(error)"
         }
     }
 
+    /// The session script for the other session kind, so the confirm sheet can
+    /// show what will actually run. A query — it presents nothing and stores
+    /// nothing. Nil when the request carries no task (a document launch).
+    func discussionScript(for request: LaunchRequest, roundTable: Bool) -> LaunchScript? {
+        guard let task = request.task, let settings = request.settings else { return nil }
+        return try? LaunchScriptBuilder.discussionScript(
+            task: task, settings: settings, sessionKind: roundTable ? .roundTable : .discuss)
+    }
+
     /// Run the composed script and record the launch (attention → executing).
-    func confirmLaunch(_ request: LaunchRequest) {
+    func confirmLaunch(script: LaunchScript) {
         guard let repo else { return }
         do {
-            try launcher.launch(request.script)
-            try repo.recordLaunch(taskId: request.script.taskId, purpose: request.script.purpose)
+            try launcher.launch(script)
+            try repo.recordLaunch(taskId: script.taskId, purpose: script.purpose)
             activeSheet = nil
             refresh()
         } catch {
@@ -513,6 +534,11 @@ final class Store: ObservableObject {
     /// Ask the reader tab to show a file.
     func openInReader(path: String) {
         pendingReaderURL = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+    }
+
+    func openInReview(documentId: Int64) {
+        guard let repo else { return }
+        manualReviewDocument = try? repo.reviewItem(documentId: documentId)
     }
 
     // MARK: - Export / import

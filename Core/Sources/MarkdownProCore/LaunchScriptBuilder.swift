@@ -2,8 +2,10 @@ import Foundation
 
 /// The composed launch, ready to hand to a TerminalLauncher or show in the
 /// confirm sheet. Pure data: no filesystem, no process.
-/// What the launched session is for. Planning and execution run against an
-/// approved document; a discussion runs against the task itself.
+/// What the launched session is for. Planning and execution run against a
+/// document that's ready to launch — approved, for a brief or spec; merely
+/// attached, for a plan, which is never approved (#53). A discussion runs
+/// against the task itself, with no document at all.
 public enum LaunchPurpose: String, Sendable, Equatable {
     case planning
     case execution
@@ -21,7 +23,7 @@ public enum LaunchPurpose: String, Sendable, Equatable {
 public struct LaunchScript: Sendable, Equatable {
     public let taskId: Int64
     public let purpose: LaunchPurpose
-    /// Absolute path to the approved document, or nil for a discussion launch
+    /// Absolute path to the launchable document, or nil for a discussion launch
     /// (there is no document). Existence is checked later, by the confirm
     /// sheet — this builder is pure and checks nothing.
     public let documentPath: String?
@@ -47,16 +49,24 @@ public enum LaunchError: Error, CustomStringConvertible, Equatable {
         case .noRepoPath:
             return "This project has no repo path set."
         case .unlaunchableKind(let kind):
-            return "A \(kind.rawValue) document is not launchable (only specs and plans are)."
+            return "A \(kind.rawValue) document is not launchable (only briefs, specs and plans are)."
         case .promptContainsDelimiter:
             return "The prompt contains the heredoc delimiter and cannot be launched safely."
         }
     }
 }
 
-/// Composes a launch shell script from a task, its approved document, and the
-/// project's launch settings. Pure and deterministic — the whole surface is
-/// unit-tested without opening a window.
+/// The two document-free launches. They differ only in prompt: one is a
+/// conversation, the other convenes the round table and produces a brief.
+public enum SessionKind: String, Sendable {
+    case discuss
+    case roundTable
+}
+
+/// Composes a launch shell script from a task and a document already cleared
+/// to run — approved for a brief or spec, merely attached for a plan — plus
+/// the project's launch settings. Pure and deterministic — the whole surface
+/// is unit-tested without opening a window.
 public struct LaunchScriptBuilder {
     static let heredocDelimiter = "MDPRO_PROMPT_EOF"
     static let slugMaxLength = 48
@@ -65,7 +75,7 @@ public struct LaunchScriptBuilder {
                               document: LinkedDocument,
                               settings: ProjectLaunchSettings) throws -> LaunchScript {
         guard let repo = settings.repoPath, !repo.isEmpty else { throw LaunchError.noRepoPath }
-        guard document.kind == .spec || document.kind == .plan,
+        guard document.kind == .brief || document.kind == .spec || document.kind == .plan,
               let template = settings.prompt(for: document.kind) else {
             throw LaunchError.unlaunchableKind(document.kind)
         }
@@ -91,11 +101,13 @@ public struct LaunchScriptBuilder {
         let promptLines = prompt.components(separatedBy: .newlines)
         guard !promptLines.contains(heredocDelimiter) else { throw LaunchError.promptContainsDelimiter }
 
-        // Flags are structural (not part of the editable prompt). Both spec and
-        // plan launches isolate in a worktree when enabled; spec still forces
-        // plan-mode below.
+        // Flags are structural (not part of the editable prompt). Brief, spec and
+        // plan launches all isolate in a worktree when enabled; brief and spec
+        // still force plan-mode below.
         let usesWorktree = settings.useWorktree
-        let effectivePreset: PermissionPreset = (document.kind == .spec) ? .plan : settings.permissionPreset
+        // Brief and spec launches write a document; only a plan launch edits code.
+        let writesADocument = (document.kind == .brief || document.kind == .spec)
+        let effectivePreset: PermissionPreset = writesADocument ? .plan : settings.permissionPreset
         let commandSlug = usesWorktree ? slug : nil
 
         var command = "exec claude"
@@ -112,7 +124,7 @@ public struct LaunchScriptBuilder {
             """
 
         let isUnsafe = (document.kind == .plan) && settings.permissionPreset.isUnsafe
-        return LaunchScript(taskId: task.id, purpose: document.kind == .spec ? .planning : .execution,
+        return LaunchScript(taskId: task.id, purpose: writesADocument ? .planning : .execution,
                             documentPath: docAbs,
                             configName: "markdownpro-task-\(task.id)", repoPath: repo,
                             worktreeSlug: commandSlug, command: command,
@@ -124,12 +136,14 @@ public struct LaunchScriptBuilder {
     /// with the same context the board card shows. Always plan mode: this is
     /// the "let's talk about it" entry point, not an execution one.
     public static func discussionScript(task: TaskItem,
-                                        settings: ProjectLaunchSettings) throws -> LaunchScript {
+                                        settings: ProjectLaunchSettings,
+                                        sessionKind: SessionKind = .discuss) throws -> LaunchScript {
         guard let repo = settings.repoPath, !repo.isEmpty else { throw LaunchError.noRepoPath }
+        let template = (sessionKind == .roundTable) ? settings.roundTablePrompt : settings.discussPrompt
 
         let slug = worktreeSlug(taskId: task.id, title: task.title)
         let details = task.details.trimmingCharacters(in: .whitespacesAndNewlines)
-        let prompt = substitute(settings.discussPrompt, replacements: [
+        let prompt = substitute(template, replacements: [
             "{task_id}": String(task.id),
             "{task_title}": task.title,
             "{task_details}": details.isEmpty ? "(no description)" : details,

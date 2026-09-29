@@ -125,6 +125,10 @@ struct ContentView: View {
             docs.ensureFolder(for: url.path)
             selection = .document(url.path)
         }
+        .onChange(of: store.manualReviewDocument?.id) { _, id in
+            guard id != nil else { return }
+            selection = .review
+        }
         .sheet(item: $store.activeSheet) { sheet in
             switch sheet {
             case .export(let preselected):

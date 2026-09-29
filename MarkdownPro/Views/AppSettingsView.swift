@@ -1,12 +1,14 @@
 import SwiftUI
 import MarkdownProCore
 
-struct SyncSettingsView: View {
+struct AppSettingsView: View {
     @EnvironmentObject var store: Store
     @State private var owner = ""
     @State private var repo = "markdownpro-sync"
     @State private var token = ""
     @State private var status: String?
+    @State private var skillState: SkillInstall.State = .notInstalled
+    @State private var installError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -39,10 +41,40 @@ struct SyncSettingsView: View {
                     HStack { Text(project.name); Spacer(); Button("Adopt") { store.adopt(project) } }
                 }
             }
+            Divider()
+            Text("Skills").font(.headline)
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(SkillInstaller.skillName)
+                    Text(SkillInstaller.destinationPath)
+                        .font(.caption2).foregroundStyle(.tertiary)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                Spacer()
+                switch skillState {
+                case .installed:
+                    Text("Installed").font(.caption).foregroundStyle(.secondary)
+                case .notInstalled, .updateAvailable:
+                    Button(skillState == .notInstalled ? "Install" : "Update") {
+                        do { try SkillInstaller.install(); skillState = SkillInstaller.state() }
+                        catch { installError = error.localizedDescription }
+                    }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("installSkillButton")
+                }
+            }
+            if let installError {
+                Text(installError).font(.caption).foregroundStyle(.red)
+            }
+            Text("Makes the round-table skill available to Claude Code sessions.")
+                .font(.caption).foregroundStyle(.secondary)
             Spacer()
         }
-        .padding(20).frame(width: 460, height: 400).textFieldStyle(.roundedBorder)
-        .onAppear { store.refreshAdoptable() }
+        .padding(20).frame(width: 460, height: 560).textFieldStyle(.roundedBorder)
+        .onAppear {
+            store.refreshAdoptable()
+            skillState = SkillInstaller.state()
+        }
     }
 
     private func connect() {

@@ -121,14 +121,15 @@ enum ToolCatalog {
 
         tool("attach_document",
              "Link a markdown file on disk to a task and/or project so it appears in the app's reader. " +
-             "Use this after writing a report, plan, or analysis file.",
+             "Use this after writing a report, analysis, or an implementation plan. " +
+             "Attaching kind=plan arms the task's Launch button — plans are never reviewed.",
              properties: [
                 "task_id": ["type": "integer", "description": "Task to attach to"],
                 "project_id": ["type": "integer", "description": "Project to attach to"],
                 "path": ["type": "string", "description": "Absolute path to the .md file"],
                 "title": ["type": "string", "description": "Display title (defaults to file name)"],
-                "kind": ["type": "string", "enum": ["note", "wiki"],
-                         "description": "Document kind (default note). Use submit_for_review for proposals."]
+                "kind": ["type": "string", "enum": ["note", "wiki", "plan"],
+                         "description": "Document kind (default note). plan arms Launch. Briefs and specs go through submit_for_review."]
              ],
              required: ["path"]),
 
@@ -143,15 +144,17 @@ enum ToolCatalog {
 
         tool("submit_for_review",
              "Submit a markdown document for the user's review. Registers the file on the task, " +
-             "flags the task needs_review, and puts it in the app's Review queue. Use kind=spec for a " +
-             "design/spec, kind=plan for an implementation plan, or the default proposal otherwise. " +
+             "flags the task needs_review, and puts it in the app's Review queue. The pipeline is " +
+             "brief → spec → plan: use kind=brief for pre-spec exploration, kind=spec for a design, " +
+             "or the default proposal otherwise. Plans are NOT reviewable — attach them with " +
+             "attach_document(kind: \"plan\"), which arms Launch directly. " +
              "Resubmitting the same file after addressing feedback starts a new round.",
              properties: [
                 "task_id": ["type": "integer", "description": "Task the document belongs to"],
                 "path": ["type": "string", "description": "Absolute path to the .md file (must exist)"],
                 "title": ["type": "string", "description": "Display title (defaults to file name)"],
-                "kind": ["type": "string", "enum": ["proposal", "spec", "plan"],
-                         "description": "Review stage (default proposal). Only spec and plan arm a Launch button."]
+                "kind": ["type": "string", "enum": ["proposal", "brief", "spec"],
+                         "description": "Review stage (default proposal). An approved brief or spec arms a Launch button."]
              ],
              required: ["task_id", "path"]),
 
@@ -178,7 +181,7 @@ enum ToolCatalog {
 
         tool("set_attention",
              "Set or clear a task's workflow attention flag. Set executing when you start " +
-             "implementing an approved proposal; clear it (omit attention) when done.",
+             "work on a task; clear it (omit attention) when done.",
              properties: [
                 "task_id": ["type": "integer", "description": "Task id"],
                 "attention": attentionProp

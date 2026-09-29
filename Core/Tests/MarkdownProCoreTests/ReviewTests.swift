@@ -318,6 +318,18 @@ final class ReviewTests: XCTestCase {
             }
         }
     }
+
+    // Opening a non-queued document for review needs the same row shape the
+    // queue provides (task title, project name), for any document.
+    func testReviewItemForAnyDocument() throws {
+        let docId = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                            path: "/tmp/p.md", title: "Plan", kind: .plan)
+        let item = try repo.reviewItem(documentId: docId)
+        XCTAssertEqual(item?.document.id, docId)
+        XCTAssertEqual(item?.taskId, taskId)
+        XCTAssertEqual(item?.projectName, "P")
+        XCTAssertTrue(try repo.reviewQueue().isEmpty, "still not in the queue")
+    }
 }
 
 extension ReviewTests {
@@ -328,16 +340,17 @@ extension ReviewTests {
         XCTAssertTrue(try repo.reviewQueue().contains { $0.document.id == id })
     }
 
-    func testSubmitPlanDoesNotSupersedeApprovedSpec() throws {
-        // A task can carry an approved spec AND a plan in review at once; submitting
-        // the plan must not supersede the spec (supersede is scoped to same kind).
+    // A task carries an approved spec AND an attached plan at once. Attach
+    // supersedes nothing, so the spec must be untouched (#53).
+    func testAttachingAPlanLeavesTheApprovedSpecAlone() throws {
         let specId = try repo.submitForReview(taskId: taskId, path: "/tmp/spec.md", kind: .spec)
         try repo.applyVerdict(.approve, documentId: specId)
-        let planId = try repo.submitForReview(taskId: taskId, path: "/tmp/plan.md", kind: .plan)
+        _ = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                    path: "/tmp/plan.md", title: nil, kind: .plan)
         XCTAssertEqual(try repo.document(id: specId)?.state, .approved)
-        XCTAssertEqual(try repo.document(id: planId)?.state, .needsReview)
     }
 
+    // brief/spec are reviewable; plans are attached, never approved (#53)
     func testSubmitRejectsNonReviewableKind() {
         XCTAssertThrowsError(try repo.submitForReview(taskId: taskId, path: "/tmp/n.md", kind: .note))
     }
@@ -435,5 +448,24 @@ extension ReviewTests {
         try repo.removeDocument(id: docId, actor: "user")
 
         XCTAssertEqual(try repo.getTask(id: taskId)!.task.attention, .readyToExecute)
+    }
+
+    // #53 — briefs queue for review; plans never do.
+    func testBriefQueuesForReviewAndPlanDoesNot() throws {
+        _ = try repo.submitForReview(taskId: taskId, path: "/tmp/b.md", kind: .brief)
+        XCTAssertEqual(try repo.reviewQueue().map(\.document.kind), [.brief])
+
+        _ = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                    path: "/tmp/p.md", title: nil, kind: .plan)
+        XCTAssertEqual(try repo.reviewQueue().map(\.document.kind), [.brief],
+                       "an attached plan must not appear in the queue")
+    }
+
+    // An approved brief launches the session that writes the spec.
+    func testApprovedBriefIsLaunchable() throws {
+        let id = try repo.submitForReview(taskId: taskId, path: "/tmp/b.md", kind: .brief)
+        try repo.applyVerdict(.approve, documentId: id)
+        XCTAssertEqual(try repo.latestLaunchableDocument(taskId: taskId)?.kind, .brief)
+        XCTAssertEqual(try repo.getTask(id: taskId)?.task.attention, .readyToExecute)
     }
 }

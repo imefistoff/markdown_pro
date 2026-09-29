@@ -211,13 +211,20 @@ public final class Repository {
                  launchKind: r.stringOrNil("launch_kind").flatMap(DocumentKind.init(rawValue:)))
     }
 
+    /// A document is launchable when it is a plan (any state — the spec review
+    /// was the gate) or an approved brief/spec. Used verbatim by both
+    /// `taskSelect`'s launch_kind and `latestLaunchableDocument`; a test
+    /// asserts they agree.
+    static let launchablePredicate =
+        "(kind = 'plan' OR (kind IN ('brief','spec') AND state = 'approved'))"
+
     private static let taskSelect = """
         SELECT t.*,
                (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id) AS subtask_count,
                (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id AND s.done = 1) AS subtask_done_count,
                (SELECT COUNT(*) FROM documents d WHERE d.task_id = t.id) AS document_count,
                (SELECT d.kind FROM documents d
-                  WHERE d.task_id = t.id AND d.state = 'approved' AND d.kind IN ('spec','plan')
+                  WHERE d.task_id = t.id AND \(launchablePredicate)
                   ORDER BY COALESCE(d.updated_at, d.created_at) DESC, d.id DESC LIMIT 1) AS launch_kind
         FROM tasks t
         """
@@ -613,6 +620,11 @@ public final class Repository {
             if let taskId {
                 try logActivity(taskId: taskId, actor: "claude", kind: "note", message: "attached document \(resolvedTitle)")
             }
+            // A plan is never approved, so attaching it is what announces
+            // "ready to run" — the chip is a notification, not a gate (#53).
+            if kind == .plan, let taskId {
+                try setAttentionColumn(taskId: taskId, TaskAttention.readyToExecute.rawValue)
+            }
             if let owningProject = try self.projectId(forDocument: docId),
                let parentUUID = try documentParentUUID(taskId: taskId, projectId: projectId) {
                 try recordInsert(.document, uuid: uuid, projectId: owningProject, parentUUID: parentUUID, fields: [
@@ -952,16 +964,32 @@ public final class Repository {
         public var id: Int64 { document.id }
     }
 
-    /// Proposals awaiting a verdict, newest activity first.
+    /// Documents awaiting a verdict, newest activity first.
     public func reviewQueue() throws -> [ReviewQueueItem] {
         try db.query("""
             SELECT d.*, t.title AS task_title, p.id AS p_id, p.name AS project_name
             FROM documents d
             JOIN tasks t ON t.id = d.task_id
             JOIN projects p ON p.id = t.project_id
-            WHERE d.kind IN ('proposal', 'spec', 'plan') AND d.state = 'needs_review'
+            WHERE d.kind IN ('proposal', 'brief', 'spec') AND d.state = 'needs_review'
             ORDER BY COALESCE(d.updated_at, d.created_at) DESC, d.id DESC
             """).map { r in
+            ReviewQueueItem(document: linkedDocument(from: r), taskId: r.int("task_id"),
+                            taskTitle: r.string("task_title"), projectId: r.int("p_id"),
+                            projectName: r.string("project_name"))
+        }
+    }
+
+    /// One review row for an arbitrary document, whatever its kind or state —
+    /// what "Open in Review" needs for a document that is not in the queue.
+    public func reviewItem(documentId: Int64) throws -> ReviewQueueItem? {
+        try db.query("""
+            SELECT d.*, t.title AS task_title, p.id AS p_id, p.name AS project_name
+            FROM documents d
+            JOIN tasks t ON t.id = d.task_id
+            JOIN projects p ON p.id = t.project_id
+            WHERE d.id = ?
+            """, [.integer(documentId)]).first.map { r in
             ReviewQueueItem(document: linkedDocument(from: r), taskId: r.int("task_id"),
                             taskTitle: r.string("task_title"), projectId: r.int("p_id"),
                             projectName: r.string("project_name"))
@@ -977,15 +1005,19 @@ public final class Repository {
             """, [.integer(projectId)]).first else {
             throw RepositoryError.notFound("project \(projectId)")
         }
+        var briefPrompt = LaunchTemplates.defaultBriefPrompt
         var specPrompt = LaunchTemplates.defaultSpecPrompt
         var planPrompt = LaunchTemplates.defaultPlanPrompt
         var discussPrompt = LaunchTemplates.defaultDiscussPrompt
+        var roundTablePrompt = LaunchTemplates.defaultRoundTablePrompt
         for t in try db.query("SELECT doc_kind, command FROM launch_templates WHERE project_id = ?",
                               [.integer(projectId)]) {
             switch t.string("doc_kind") {
+            case "brief": briefPrompt = t.string("command")
             case "spec": specPrompt = t.string("command")
             case "plan": planPrompt = t.string("command")
             case Self.discussTemplateKey: discussPrompt = t.string("command")
+            case Self.roundTableTemplateKey: roundTablePrompt = t.string("command")
             default: break
             }
         }
@@ -995,15 +1027,21 @@ public final class Repository {
             repoPath: row.stringOrNil("repo_path").flatMap { $0.isEmpty ? nil : $0 },
             permissionPreset: PermissionPreset(rawValue: row.string("permission_preset")) ?? .acceptEdits,
             useWorktree: row.bool("use_worktree"),
+            briefPrompt: briefPrompt,
             specPrompt: specPrompt,
             planPrompt: planPrompt,
-            discussPrompt: discussPrompt)
+            discussPrompt: discussPrompt,
+            roundTablePrompt: roundTablePrompt)
     }
 
     /// `launch_templates.doc_kind` for the document-free discussion prompt.
     /// Not a `DocumentKind` — the column is plain TEXT and a discussion has no
     /// document, so it gets its own key rather than a fake document kind.
     static let discussTemplateKey = "discuss"
+
+    /// `launch_templates.doc_kind` for the round-table session prompt. Like
+    /// `discussTemplateKey`, not a `DocumentKind` — the session has no document.
+    static let roundTableTemplateKey = "round_table"
 
     public func setProjectLaunchSettings(_ s: ProjectLaunchSettings) throws {
         try db.transaction {
@@ -1013,12 +1051,17 @@ public final class Repository {
                 """,
                 [s.repoPath.map { .text($0) } ?? .null, .text(s.permissionPreset.rawValue),
                  .integer(s.useWorktree ? 1 : 0), .text(now()), .integer(s.projectId)])
+            try upsertLaunchTemplate(projectId: s.projectId, key: DocumentKind.brief.rawValue,
+                                     prompt: s.briefPrompt, default: LaunchTemplates.defaultBriefPrompt)
             try upsertLaunchTemplate(projectId: s.projectId, key: DocumentKind.spec.rawValue,
                                      prompt: s.specPrompt, default: LaunchTemplates.defaultSpecPrompt)
             try upsertLaunchTemplate(projectId: s.projectId, key: DocumentKind.plan.rawValue,
                                      prompt: s.planPrompt, default: LaunchTemplates.defaultPlanPrompt)
             try upsertLaunchTemplate(projectId: s.projectId, key: Self.discussTemplateKey,
                                      prompt: s.discussPrompt, default: LaunchTemplates.defaultDiscussPrompt)
+            try upsertLaunchTemplate(projectId: s.projectId, key: Self.roundTableTemplateKey,
+                                     prompt: s.roundTablePrompt,
+                                     default: LaunchTemplates.defaultRoundTablePrompt)
         }
     }
 
@@ -1042,12 +1085,13 @@ public final class Repository {
             .map { $0.int("id") })
     }
 
-    /// The newest approved launchable (spec/plan) document for a task — what
-    /// the Launch button acts on.
-    public func latestApprovedDocument(taskId: Int64) throws -> LinkedDocument? {
+    /// The document a Launch would run: the newest plan (any state), else the
+    /// newest approved brief or spec. Renamed from `latestApprovedDocument` —
+    /// plans are never approved, so the old name would be a lie.
+    public func latestLaunchableDocument(taskId: Int64) throws -> LinkedDocument? {
         try db.query("""
             SELECT * FROM documents
-            WHERE task_id = ? AND state = 'approved' AND kind IN ('spec','plan')
+            WHERE task_id = ? AND \(Self.launchablePredicate)
             ORDER BY COALESCE(updated_at, created_at) DESC, id DESC LIMIT 1
             """, [.integer(taskId)]).first.map(linkedDocument(from:))
     }

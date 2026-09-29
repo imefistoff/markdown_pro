@@ -205,6 +205,12 @@ struct TaskDetailView: View {
                                     }
                                     .controlSize(.small)
                                 }
+                                .contextMenu {
+                                    Button("Open in Review") {
+                                        store.openInReview(documentId: doc.id)
+                                        dismiss()
+                                    }
+                                }
                             }
                         }
                     }

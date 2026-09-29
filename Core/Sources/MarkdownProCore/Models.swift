@@ -57,15 +57,21 @@ public enum DocumentKind: String, CaseIterable, Codable, Sendable {
     case note
     case wiki
     case proposal
+    case brief
     case spec
     case plan
 
     /// Kinds that go through the review queue and therefore may NOT be added
     /// via attach_document (only via submit_for_review).
+    ///
+    /// `plan` is deliberately absent: the spec review is the gate, and a plan
+    /// is launchable the moment it exists (#53). Excluding it here is what
+    /// makes `submit_for_review` reject it, `attach_document` accept it, and
+    /// `applyVerdict` refuse it — three behaviours from one flag.
     public var isReviewable: Bool {
         switch self {
-        case .proposal, .spec, .plan: return true
-        case .note, .wiki: return false
+        case .proposal, .brief, .spec: return true
+        case .note, .wiki, .plan: return false
         }
     }
 }
@@ -278,7 +284,8 @@ public struct TaskItem: Identifiable, Hashable, Sendable {
     public var subtaskDoneCount: Int
     public var documentCount: Int
     public var attention: TaskAttention?
-    /// Kind of the newest approved spec/plan document, if any — gates the Launch button.
+    /// Kind of the document a Launch would run: the newest plan whatever its
+    /// state, else the newest approved brief or spec. Gates the Launch button.
     public var launchKind: DocumentKind?
 
     public init(id: Int64, projectId: Int64, title: String, details: String,
