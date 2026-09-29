@@ -267,3 +267,106 @@ override pins both the app and the MCP server to one file and disables switching
       still starts, with no briefing and no error.
 - [ ] A task carrying a stale flag → the briefing names `/markdownpro-sweep`
       and the count matches what the sweep then reports.
+
+## §13 In-app terminals (Claude Code sessions)
+
+Setup: install the status hook per Task 6 Step 7 — copy
+`MarkdownPro/Hooks/session-status.sh` to `~/.claude/hooks/markdownpro-session-status.sh`
+and register it in `~/.claude/settings.json` on `UserPromptSubmit` (`working`),
+`PermissionRequest` and `Notification`/`idle_prompt` (`blocked`), `Stop` (`idle`) and
+`SessionEnd` (`ended`) — appending into the existing `Notification`/`PermissionRequest`
+arrays so the `afplay` hooks already there survive. Use two projects, each with a repo
+path set in **Project Settings…**, and one task ready to **Launch**.
+`ps -ef | grep -E 'claude|-zsh' | grep -v grep` is the pid check several items below
+refer to; a `Z` state or a `<defunct>` line means the process was killed but never
+reaped, which counts as still there.
+
+- [ ] A project with no `repoPath` set shows "Set a repository path in Project
+      Settings…" in place of a terminal, on both the empty state and the `+`
+      tab button's tooltip — it explains itself rather than failing silently.
+- [ ] The `+` tab button opens a bare shell in the project's repo path; the
+      branch label under its title matches
+      `git -C <repo> rev-parse --abbrev-ref HEAD`.
+- [ ] A task's **Launch** opens a tab titled `#<id> <title>`, with the
+      worktree slug shown beneath it, and the task's attention flag flips to
+      **Executing**.
+- [ ] A plan launch with the worktree toggle on lands its clone under
+      `.claude/worktrees/` inside the repo (the `-w` flag in the script).
+- [ ] Inside a tab, `claude` draws its full-screen UI, scrolls through
+      history, and accepts typed input like a normal terminal.
+- [ ] Resizing the app window while `claude` is running reflows its UI to the
+      new size — no clipped or frozen frame.
+- [ ] Copy and paste work inside a pane, and text can be selected with the
+      mouse.
+- [ ] Open three tabs in one project — `ps` shows three distinct shell pids.
+      Navigate to another sidebar item and back: all three panes still show
+      their prior output, not a restarted shell.
+- [ ] Two projects each running a session stay independent: input typed in
+      one pane never appears in the other, and each project's session list
+      shows only its own sessions.
+- [ ] Click back and forth between two projects that have the **same** number
+      of sessions: the selected project's pane always shows a terminal with
+      exactly one tab highlighted — never a tab strip over an empty pane.
+- [ ] **Open in Warp** still opens a Warp window running the script and
+      creates no tab in the app.
+- [ ] Clicking a project row opens its terminals; clicking the dashboard
+      (`[⊞]`) button opens the task board instead, without leaving the row's
+      terminals selected.
+- [ ] Clicking the chevron expands or collapses the project's session list
+      without selecting the row.
+- [ ] With the hook installed, a launched session's dot goes 🟠 (orange)
+      while Claude works a turn, 🔵 (blue) while it waits on you for a
+      permission prompt, ⚪ (faded) once a turn finishes, and ⚫ (dim) after
+      `/exit` or the session otherwise ends.
+- [ ] A bare shell's dot stays hollow for its whole life — it fires no hooks,
+      which is correct, not a bug.
+- [ ] A session started via **Open in Warp** produces no sidebar row and
+      writes no file under
+      `~/Library/Application Support/MarkdownPro/sessions/`.
+- [ ] Closing a tab whose process is still running shows a confirmation —
+      whatever its dot says, and including a bare shell with no dot at all;
+      **Keep it open** leaves it running, **Close and stop it** closes it. A
+      tab that has already ended (it carries the ended band) closes with no
+      dialog.
+- [ ] Closing one tab kills only that tab's session, and leaves nothing
+      behind. Note the pid of the `claude` the tab is running first
+      (`pgrep -f claude`); after closing, `ps -p <pid>` says "no such process"
+      — **not** a `<defunct>` line, which is a killed but unreaped child. The
+      app and the project's other tabs keep running.
+- [ ] Close the tab that is currently selected in the sidebar: the pane shows
+      the project's remaining tabs, never a "Session ended" dead end while the
+      project still has live ones.
+- [ ] A session that ends by itself keeps its tab and gains a band across the
+      top of the pane. In a bare shell, `exit 3` reads *Session ended
+      (exit 3)*; a plain `exit` reads *Session ended*.
+- [ ] Quitting the app (⌘Q) with any session still running shows a
+      confirmation naming the count; **Cancel** leaves the app open with
+      every session untouched, **Quit Anyway** quits and every session's pid
+      disappears from `ps`.
+- [ ] Deleting a project (right-click → **Delete Project**) that has live
+      sessions removes every one of their pids from `ps`, and the detail pane
+      falls back to **Progress** — never "Session ended" or "Project not
+      found".
+- [ ] With a session running in Prod, switch to **Dev**: the confirmation
+      names the running count. **Cancel** leaves both the environment and the
+      session alone. **Switch Anyway** switches and ends every session — no
+      session row under any Dev project (including a Dev project that happens
+      to have the same id), no tab strip, and none of their pids left in `ps`.
+- [ ] Quit with two tabs open and one **Open in Warp** session still running,
+      then relaunch. `~/Library/Application Support/MarkdownPro/sessions/` is
+      empty, `launch/` holds no `session-*.sh`, and `launch/markdownpro-task-*.sh`
+      is untouched with its Warp session still alive.
+- [ ] `kill -9` the app (`pkill -9 -f MarkdownPro.app`) with two sessions
+      running: no `claude` and no shell from either session survives it.
+- [ ] With the status hook **not** installed, every dot stays hollow for every
+      session and, five seconds in, its tooltip says the hook may not be
+      installed. Closing a tab whose agent is mid-run still asks for
+      confirmation, and nothing else about the terminal changes.
+- [ ] VoiceOver on a project row: it still announces as a selectable list
+      row, with its position and selected state, after
+      `.accessibilityElement(children: .contain)`.
+- [ ] `MarkdownProUITests` runs, and the five tests that call
+      `selectProjectAndWaitForBoard` **pass** rather than report a skip. Note
+      they exercise the board, reached through the row's dashboard button —
+      no test here drives a terminal, so a green suite says nothing about this
+      section.

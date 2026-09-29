@@ -92,10 +92,13 @@ private struct AnyButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View { make(configuration) }
 }
 
-/// Confirm sheet: always shows the exact composed script; warns on unsafe presets;
-/// degrades to Copy-only when Warp is missing or the document has vanished.
+/// Confirm sheet: always shows the exact composed script; warns on unsafe
+/// presets. Run opens an in-app tab and needs no Warp; "Open in Warp" is the
+/// escape hatch for a session that must outlive the app, offered only when
+/// Warp is installed.
 struct LaunchConfirmSheet: View {
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var registry: SessionRegistry
     let request: Store.LaunchRequest
 
     @State private var script: LaunchScript?
@@ -161,12 +164,10 @@ struct LaunchConfirmSheet: View {
                 Button("Cancel") { store.activeSheet = nil }
                     .keyboardShortcut(.cancelAction)
                 if request.warpAvailable {
-                    runButton
-                } else {
-                    Text("Warp not found — copy and run manually")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Button("Open in Warp") { store.launchInWarp(shownScript) }
+                        .disabled(!request.warpAvailable)
                 }
+                runButton
             }
         }
         .padding(20)
@@ -176,12 +177,12 @@ struct LaunchConfirmSheet: View {
     // Run is focused (Return) only for safe presets; unsafe presets must cost a deliberate click.
     @ViewBuilder private var runButton: some View {
         if shownScript.isUnsafe {
-            Button("Run") { store.confirmLaunch(script: shownScript) }
+            Button("Run") { store.confirmLaunch(request, script: shownScript, in: registry) }
                 .buttonStyle(.borderedProminent)
                 .disabled(!fileExists)
                 .accessibilityIdentifier("launchRunButton")
         } else {
-            Button("Run") { store.confirmLaunch(script: shownScript) }
+            Button("Run") { store.confirmLaunch(request, script: shownScript, in: registry) }
                 .buttonStyle(.borderedProminent)
                 .disabled(!fileExists)
                 .keyboardShortcut(.defaultAction)

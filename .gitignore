@@ -36,6 +36,10 @@ playground.xcworkspace
 
 .build/
 
+# xcodebuild -derivedDataPath, used so several worktrees of this repo don't share
+# one DerivedData directory and launch each other's binaries.
+.build-xcode/
+
 # CocoaPods
 #
 # We recommend against adding the Pods directory to your .gitignore. However

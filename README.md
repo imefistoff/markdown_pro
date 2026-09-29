@@ -22,7 +22,7 @@ Everything lives on your Mac. No accounts, no cloud, no telemetry.
 
 | Path | What it is |
 | --- | --- |
-| `MarkdownPro/` | SwiftUI app (macOS 14+, no external dependencies) |
+| `MarkdownPro/` | SwiftUI app (macOS 14+, uses SwiftTerm) |
 | `Core/` | Local Swift package: models, SQLite layer, repository — shared by app and MCP server |
 | `mcp-server/` | SwiftPM executable `markdownpro-mcp` (MCP over stdio, no external dependencies) |
 | `MarkdownPro.xcodeproj` | Xcode project (Xcode 16+) — `project.yml` is an XcodeGen fallback |

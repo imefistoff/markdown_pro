@@ -13,6 +13,9 @@ final class Store: ObservableObject {
     @Published var errorMessage: String?
     /// Set when another view asks the reader to open a file.
     @Published var pendingReaderURL: URL?
+    /// Set when a session is opened from the model — a task launch — and the
+    /// sidebar should move to it. Same shape as `pendingReaderURL`.
+    @Published var pendingSessionSelection: UUID?
     /// Which modal the app is showing, if any. Set by the File menu and the
     /// sidebar context menu; consumed by ContentView.
     @Published var activeSheet: ActiveSheet?
@@ -51,6 +54,7 @@ final class Store: ObservableObject {
     struct LaunchRequest {
         let script: LaunchScript
         let taskTitle: String
+        let projectId: Int64
         let warpAvailable: Bool
         /// The task being launched against. Lets the confirm sheet warn when
         /// the task is already `.executing` (#53), and — for a document-free
@@ -63,7 +67,6 @@ final class Store: ObservableObject {
     }
 
     private(set) var repo: Repository?
-    private let launcher: TerminalLauncher = WarpLauncher()
     private var lastDataVersion: Int64 = 0
     private var timer: Timer?
 
@@ -470,6 +473,7 @@ final class Store: ObservableObject {
             }
             let script = try LaunchScriptBuilder.script(task: task, document: document, settings: settings)
             activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
+                                                projectId: task.projectId,
                                                 warpAvailable: WarpLauncher.isAvailable, task: task))
         } catch {
             errorMessage = "\(error)"
@@ -485,6 +489,7 @@ final class Store: ObservableObject {
             let settings = try repo.projectLaunchSettings(task.projectId)
             let script = try LaunchScriptBuilder.discussionScript(task: task, settings: settings)
             activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
+                                                projectId: task.projectId,
                                                 warpAvailable: WarpLauncher.isAvailable,
                                                 task: task, settings: settings))
         } catch {
@@ -501,11 +506,32 @@ final class Store: ObservableObject {
             task: task, settings: settings, sessionKind: roundTable ? .roundTable : .discuss)
     }
 
-    /// Run the composed script and record the launch (attention → executing).
-    func confirmLaunch(script: LaunchScript) {
+    /// Run the composed script in a new tab, select it, and record the launch
+    /// (attention → executing). `script` is what the confirm sheet shows, which
+    /// differs from `request.script` once the round-table checkbox is toggled.
+    func confirmLaunch(_ request: LaunchRequest, script: LaunchScript, in registry: SessionRegistry) {
         guard let repo else { return }
         do {
-            try launcher.launch(script)
+            let session = try registry.open(script: script,
+                                            title: request.taskTitle,
+                                            projectId: request.projectId)
+            try repo.recordLaunch(taskId: script.taskId, purpose: script.purpose)
+            activeSheet = nil
+            // Launching is the moment the tab matters most; leaving the user on
+            // the board hides the thing they just started.
+            pendingSessionSelection = session.id
+            refresh()
+        } catch {
+            errorMessage = "Launch failed: \(error)"
+        }
+    }
+
+    /// The escape hatch: a session that must outlive the app, since in-app
+    /// sessions die with it.
+    func launchInWarp(_ script: LaunchScript) {
+        guard let repo else { return }
+        do {
+            try WarpLauncher().launch(script)
             try repo.recordLaunch(taskId: script.taskId, purpose: script.purpose)
             activeSheet = nil
             refresh()

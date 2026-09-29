@@ -13,6 +13,14 @@ options:
 packages:
   MarkdownProCore:
     path: Core
+  # Pinned exactly: 1.12.0 onwards declares Sources/SwiftTerm/Apple/Metal/Shaders.metal
+  # as a resource, which makes every build need the separately downloaded Xcode 26
+  # Metal toolchain, and 1.19.0 onwards adds a build-tool plugin that each machine
+  # must trust. 1.11.2 is the newest release that builds with the stock toolchain,
+  # and it already has the whole LocalProcessTerminalView API the terminals use.
+  SwiftTerm:
+    url: https://github.com/migueldeicaza/SwiftTerm.git
+    exactVersion: 1.11.2
 targets:
   MarkdownPro:
     type: application
@@ -21,6 +29,7 @@ targets:
       - MarkdownPro
     dependencies:
       - package: MarkdownProCore
+      - package: SwiftTerm
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
