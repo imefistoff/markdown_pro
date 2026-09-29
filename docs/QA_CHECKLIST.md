@@ -231,3 +231,15 @@ override pins both the app and the MCP server to one file and disables switching
 - [ ] Switch to **Dev** → empty board, amber `DEV` pill, independent of Test.
 - [ ] Quit and relaunch → the app reopens in the last selected environment.
 - [ ] With GitHub sync connected (Prod), switch to Dev → sync target label clears and no sync runs; switch back to Prod → sync resumes.
+
+## §12 Session briefing hook
+
+- [ ] Open a session in a repo whose project has a `repo_path` → the briefing
+      lists that project's open tasks, newest work first.
+- [ ] Open a session in an unrelated repo → nothing is printed.
+- [ ] Switch the environment to Dev and open a session → the briefing reflects
+      the Dev board, not Prod.
+- [ ] Rename the database file to simulate a missing database → the session
+      still starts, with no briefing and no error.
+- [ ] A task carrying a stale flag → the briefing names `/markdownpro-sweep`
+      and the count matches what the sweep then reports.
