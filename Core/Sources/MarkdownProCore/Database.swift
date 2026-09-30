@@ -11,21 +11,22 @@ public enum AppEnvironment: String, CaseIterable, Sendable {
 /// one can safely be launched first.
 public enum Database {
     /// Resolution order: MARKDOWNPRO_DB env var, then the active-environment
-    /// pointer file, then Prod (~/Library/Application Support/MarkdownPro/markdownpro.sqlite).
+    /// pointer file, then the flavor's default environment.
     public static func defaultPath() -> String {
         resolvedPath(envOverride: ProcessInfo.processInfo.environment["MARKDOWNPRO_DB"],
-                     supportDir: nil)
+                     supportDir: nil,
+                     flavor: .current)
     }
 
     /// Testable core of `defaultPath()`: explicit override first, then the
-    /// pointer, then Prod. Injectable so tests use a scratch directory and
+    /// pointer, then the flavor's default. Injectable so tests use a scratch directory and
     /// a synthetic override without mutating the process environment.
-    static func resolvedPath(envOverride: String?, supportDir: URL?) -> String {
+    static func resolvedPath(envOverride: String?, supportDir: URL?, flavor: AppFlavor) -> String {
         if let override = envOverride, !override.isEmpty {
             return (override as NSString).expandingTildeInPath
         }
-        let env = activeEnvironment(supportDir: supportDir)
-        return supportDirectory(supportDir).appendingPathComponent(dbFileName(for: env)).path
+        let env = activeEnvironment(supportDir: supportDir, flavor: flavor)
+        return supportDirectory(supportDir, flavor: flavor).appendingPathComponent(dbFileName(for: env)).path
     }
 
     public static func open(path: String? = nil) throws -> SQLiteConnection {
@@ -39,18 +40,12 @@ public enum Database {
 
     static let pointerFileName = "active-environment"
 
-    /// `~/Library/Application Support/MarkdownPro`, or an injected override
-    /// so tests never touch the real directory. Creates it if needed.
-    static func supportDirectory(_ override: URL? = nil) -> URL {
-        let dir: URL
-        if let override {
-            dir = override
-        } else {
-            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            dir = support.appendingPathComponent("MarkdownPro", isDirectory: true)
-        }
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
+    /// The flavor's support directory, or an injected override so tests
+    /// never touch the real directory. Creates it if needed.
+    static func supportDirectory(_ override: URL?, flavor: AppFlavor) -> URL {
+        guard let override else { return AppFlavor.supportDirectory(for: flavor) }
+        try? FileManager.default.createDirectory(at: override, withIntermediateDirectories: true)
+        return override
     }
 
     /// The database file name for an environment. Prod keeps the original
@@ -64,17 +59,20 @@ public enum Database {
     }
 
     /// Reads the active-environment pointer. Missing, unreadable, empty,
-    /// or unrecognized content resolves to `.prod`.
-    public static func activeEnvironment(supportDir: URL? = nil) -> AppEnvironment {
-        let url = supportDirectory(supportDir).appendingPathComponent(pointerFileName)
-        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return .prod }
+    /// unrecognized, or not allowed for the flavor resolves to the flavor's default.
+    public static func activeEnvironment(supportDir: URL? = nil, flavor: AppFlavor = .current) -> AppEnvironment {
+        let url = supportDirectory(supportDir, flavor: flavor).appendingPathComponent(pointerFileName)
+        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return flavor.defaultEnvironment }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return AppEnvironment(rawValue: trimmed) ?? .prod
+        guard let env = AppEnvironment(rawValue: trimmed), flavor.environments.contains(env) else {
+            return flavor.defaultEnvironment
+        }
+        return env
     }
 
     /// Atomically writes the active-environment pointer.
     public static func setActiveEnvironment(_ env: AppEnvironment, supportDir: URL? = nil) throws {
-        let url = supportDirectory(supportDir).appendingPathComponent(pointerFileName)
+        let url = supportDirectory(supportDir, flavor: .current).appendingPathComponent(pointerFileName)
         try Data(env.rawValue.utf8).write(to: url, options: .atomic)
     }
 
