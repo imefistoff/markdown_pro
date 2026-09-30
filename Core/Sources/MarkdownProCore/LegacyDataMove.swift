@@ -11,28 +11,37 @@ public enum LegacyDataMove {
     public static func run(root: URL? = nil) -> [String] {
         let legacy = AppFlavor.supportDirectory(for: .release, root: root)
         let target = AppFlavor.supportDirectory(for: .dev, root: root)
-        var skipped: [String] = []
-        for env in AppFlavor.dev.environments {
-            for suffix in sidecarSuffixes {
-                let name = Database.dbFileName(for: env) + suffix
-                skipped += move(name, from: legacy, to: target)
-            }
-        }
+        let skipped = AppFlavor.dev.environments.flatMap { moveDatabase(of: $0, from: legacy, to: target) }
         try? FileManager.default.removeItem(at: legacy.appendingPathComponent(Database.pointerFileName))
         return skipped
     }
 
-    private static func move(_ name: String, from source: URL, to target: URL) -> [String] {
-        let from = source.appendingPathComponent(name)
-        let to = target.appendingPathComponent(name)
+    /// A database and its sidecars move as one unit: a WAL left beside a
+    /// different main file can be replayed into the wrong database.
+    private static func moveDatabase(of env: AppEnvironment, from source: URL, to target: URL) -> [String] {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: from.path) else { return [] }
-        guard !fm.fileExists(atPath: to.path) else { return ["kept \(from.path): \(to.path) already exists"] }
+        let names = sidecarSuffixes.map { Database.dbFileName(for: env) + $0 }
+        let mainName = names[0]
+        guard fm.fileExists(atPath: source.appendingPathComponent(mainName).path) else { return [] }
+        if let clash = names.first(where: { fm.fileExists(atPath: target.appendingPathComponent($0).path) }) {
+            return ["kept \(source.appendingPathComponent(mainName).path): \(target.appendingPathComponent(clash).path) already exists"]
+        }
         do {
-            try fm.moveItem(at: from, to: to)
-            return []
+            try fm.moveItem(at: source.appendingPathComponent(mainName), to: target.appendingPathComponent(mainName))
         } catch {
-            return ["could not move \(from.path): \(error)"]
+            return ["could not move \(source.appendingPathComponent(mainName).path): \(error)"]
+        }
+        return names.dropFirst().compactMap { moveSidecar($0, from: source, to: target) }
+    }
+
+    private static func moveSidecar(_ name: String, from source: URL, to target: URL) -> String? {
+        let from = source.appendingPathComponent(name)
+        guard FileManager.default.fileExists(atPath: from.path) else { return nil }
+        do {
+            try FileManager.default.moveItem(at: from, to: target.appendingPathComponent(name))
+            return nil
+        } catch {
+            return "could not move \(from.path): \(error)"
         }
     }
 }

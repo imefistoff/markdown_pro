@@ -51,6 +51,41 @@ final class LegacyDataMoveTests: XCTestCase {
         XCTAssertEqual(log.count, 1)
     }
 
+    func testExistingDestinationMainKeepsAllLegacySidecarsWithTheirMain() throws {
+        for suffix in ["", "-wal", "-shm"] {
+            try write("markdownpro-dev.sqlite" + suffix, in: legacy, "old" + suffix)
+        }
+        try write("markdownpro-dev.sqlite", in: dev, "new")
+        let log = LegacyDataMove.run(root: root)
+        for suffix in ["", "-wal", "-shm"] {
+            XCTAssertEqual(read("markdownpro-dev.sqlite" + suffix, in: legacy), "old" + suffix)
+        }
+        XCTAssertEqual(read("markdownpro-dev.sqlite", in: dev), "new")
+        XCTAssertNil(read("markdownpro-dev.sqlite-wal", in: dev))
+        XCTAssertNil(read("markdownpro-dev.sqlite-shm", in: dev))
+        XCTAssertEqual(log.count, 1)
+    }
+
+    func testDestinationSidecarAloneBlocksTheWholeEnvironment() throws {
+        try write("markdownpro-dev.sqlite", in: legacy, "old")
+        try write("markdownpro-dev.sqlite-shm", in: legacy, "old-shm")
+        try write("markdownpro-dev.sqlite-wal", in: dev, "new-wal")
+        let log = LegacyDataMove.run(root: root)
+        XCTAssertEqual(read("markdownpro-dev.sqlite", in: legacy), "old")
+        XCTAssertEqual(read("markdownpro-dev.sqlite-shm", in: legacy), "old-shm")
+        XCTAssertNil(read("markdownpro-dev.sqlite", in: dev))
+        XCTAssertNil(read("markdownpro-dev.sqlite-shm", in: dev))
+        XCTAssertEqual(read("markdownpro-dev.sqlite-wal", in: dev), "new-wal")
+        XCTAssertEqual(log.count, 1)
+    }
+
+    func testLegacySidecarsWithoutMainFileStay() throws {
+        try write("markdownpro-test.sqlite-wal", in: legacy, "orphan")
+        XCTAssertEqual(LegacyDataMove.run(root: root), [])
+        XCTAssertEqual(read("markdownpro-test.sqlite-wal", in: legacy), "orphan")
+        XCTAssertNil(read("markdownpro-test.sqlite-wal", in: dev))
+    }
+
     func testRemovesTheLegacyPointer() throws {
         try write("active-environment", in: legacy, "dev")
         _ = LegacyDataMove.run(root: root)
