@@ -51,6 +51,37 @@ extension LaunchTests {
                               permissionPreset: preset, useWorktree: worktree)
     }
 
+    // MARK: MCP server override (#73)
+
+    func testNoMCPOverrideByDefault() throws {
+        let script = try LaunchScriptBuilder.discussionScript(task: task(), settings: settings())
+        XCTAssertFalse(script.command.contains("--mcp-config"))
+    }
+
+    func testDevLaunchPointsMarkdownproAtTheGivenServer() throws {
+        let path = "/Users/me/Applications/MarkdownPro Dev.app/Contents/MacOS/markdownpro-mcp"
+        let scripts = [
+            try LaunchScriptBuilder.discussionScript(task: task(), settings: settings(), mcpServerPath: path),
+            try LaunchScriptBuilder.script(task: task(), document: doc(.plan), settings: settings(), mcpServerPath: path),
+        ]
+        for script in scripts {
+            XCTAssertTrue(script.command.contains("--mcp-config " + LaunchScriptBuilder.mcpConfigArgument(serverPath: path)))
+        }
+    }
+
+    func testMCPConfigArgumentIsOneShellWordOfValidJSON() throws {
+        let path = "/tmp/it's here/markdownpro-mcp"
+        let argument = LaunchScriptBuilder.mcpConfigArgument(serverPath: path)
+        XCTAssertTrue(argument.hasPrefix("'") && argument.hasSuffix("'"))
+        let json = try XCTUnwrap(unquoteSingle(argument).data(using: .utf8))
+        let object = try JSONSerialization.jsonObject(with: json) as? [String: [String: [String: String]]]
+        XCTAssertEqual(object?["mcpServers"]?["markdownpro"]?["command"], path)
+    }
+
+    private func unquoteSingle(_ quoted: String) -> String {
+        String(quoted.dropFirst().dropLast()).replacingOccurrences(of: "'\\''", with: "'")
+    }
+
     // MARK: Discussion launch (#44) — any task, no document required
 
     func testDiscussionScriptNeedsNoDocument() throws {

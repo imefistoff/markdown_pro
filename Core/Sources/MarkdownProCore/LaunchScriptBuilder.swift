@@ -73,7 +73,8 @@ public struct LaunchScriptBuilder {
 
     public static func script(task: TaskItem,
                               document: LinkedDocument,
-                              settings: ProjectLaunchSettings) throws -> LaunchScript {
+                              settings: ProjectLaunchSettings,
+                              mcpServerPath: String? = nil) throws -> LaunchScript {
         guard let repo = settings.repoPath, !repo.isEmpty else { throw LaunchError.noRepoPath }
         guard document.kind == .brief || document.kind == .spec || document.kind == .plan,
               let template = settings.prompt(for: document.kind) else {
@@ -110,9 +111,8 @@ public struct LaunchScriptBuilder {
         let effectivePreset: PermissionPreset = writesADocument ? .plan : settings.permissionPreset
         let commandSlug = usesWorktree ? slug : nil
 
-        var command = "exec claude"
-        if let s = commandSlug { command += " -w \(shellQuoted(s))" }
-        command += " --permission-mode \(effectivePreset.rawValue) \"$PROMPT\""
+        let command = claudeCommand(worktreeSlug: commandSlug, preset: effectivePreset,
+                                    mcpServerPath: mcpServerPath)
 
         let script = """
             cd \(shellQuoted(repo)) || exit 1
@@ -137,7 +137,8 @@ public struct LaunchScriptBuilder {
     /// the "let's talk about it" entry point, not an execution one.
     public static func discussionScript(task: TaskItem,
                                         settings: ProjectLaunchSettings,
-                                        sessionKind: SessionKind = .discuss) throws -> LaunchScript {
+                                        sessionKind: SessionKind = .discuss,
+                                        mcpServerPath: String? = nil) throws -> LaunchScript {
         guard let repo = settings.repoPath, !repo.isEmpty else { throw LaunchError.noRepoPath }
         let template = (sessionKind == .roundTable) ? settings.roundTablePrompt : settings.discussPrompt
 
@@ -158,9 +159,8 @@ public struct LaunchScriptBuilder {
         guard !promptLines.contains(heredocDelimiter) else { throw LaunchError.promptContainsDelimiter }
 
         let commandSlug = settings.useWorktree ? slug : nil
-        var command = "exec claude"
-        if let s = commandSlug { command += " -w \(shellQuoted(s))" }
-        command += " --permission-mode \(PermissionPreset.plan.rawValue) \"$PROMPT\""
+        let command = claudeCommand(worktreeSlug: commandSlug, preset: .plan,
+                                    mcpServerPath: mcpServerPath)
 
         let script = """
             cd \(shellQuoted(repo)) || exit 1
@@ -178,6 +178,24 @@ public struct LaunchScriptBuilder {
     }
 
     // MARK: - Pure helpers
+
+    static func claudeCommand(worktreeSlug: String?, preset: PermissionPreset,
+                              mcpServerPath: String?) -> String {
+        var command = "exec claude"
+        if let slug = worktreeSlug { command += " -w \(shellQuoted(slug))" }
+        if let path = mcpServerPath { command += " --mcp-config \(mcpConfigArgument(serverPath: path))" }
+        command += " --permission-mode \(preset.rawValue) \"$PROMPT\""
+        return command
+    }
+
+    /// Declares a server under the name every skill and prompt uses, so a
+    /// session launched from the dev app reaches the dev board.
+    static func mcpConfigArgument(serverPath: String) -> String {
+        let config = ["mcpServers": ["markdownpro": ["command": serverPath]]]
+        let data = try! JSONSerialization.data(withJSONObject: config,
+                                               options: [.sortedKeys, .withoutEscapingSlashes])
+        return shellQuoted(String(decoding: data, as: UTF8.self))
+    }
 
     /// Single-pass `{token}` replacement. Substituted values are never re-scanned,
     /// so a value that looks like a placeholder can't trigger a second replacement;

@@ -480,7 +480,8 @@ final class Store: ObservableObject {
                 errorMessage = "No launchable document for this task."
                 return
             }
-            let script = try LaunchScriptBuilder.script(task: task, document: document, settings: settings)
+            let script = try LaunchScriptBuilder.script(task: task, document: document, settings: settings,
+                                                      mcpServerPath: launchMCPServerPath)
             activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
                                                 projectId: task.projectId,
                                                 warpAvailable: WarpLauncher.isAvailable, task: task))
@@ -496,7 +497,8 @@ final class Store: ObservableObject {
         guard let repo else { return }
         do {
             let settings = try repo.projectLaunchSettings(task.projectId)
-            let script = try LaunchScriptBuilder.discussionScript(task: task, settings: settings)
+            let script = try LaunchScriptBuilder.discussionScript(task: task, settings: settings,
+                                                                mcpServerPath: launchMCPServerPath)
             activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
                                                 projectId: task.projectId,
                                                 warpAvailable: WarpLauncher.isAvailable,
@@ -512,7 +514,15 @@ final class Store: ObservableObject {
     func discussionScript(for request: LaunchRequest, roundTable: Bool) -> LaunchScript? {
         guard let task = request.task, let settings = request.settings else { return nil }
         return try? LaunchScriptBuilder.discussionScript(
-            task: task, settings: settings, sessionKind: roundTable ? .roundTable : .discuss)
+            task: task, settings: settings, sessionKind: roundTable ? .roundTable : .discuss,
+            mcpServerPath: launchMCPServerPath)
+    }
+
+    /// The dev app's own bundled server, so its launches reach the dev board.
+    /// Nil for release, whose sessions use the registered `markdownpro`.
+    private var launchMCPServerPath: String? {
+        guard AppFlavor.current == .dev else { return nil }
+        return Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/markdownpro-mcp").path
     }
 
     /// Run the composed script in a new tab, select it, and record the launch
