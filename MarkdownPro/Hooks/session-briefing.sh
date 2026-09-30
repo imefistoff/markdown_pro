@@ -7,11 +7,13 @@
 
 set -u
 
-support_dir="${HOME}/Library/Application Support/MarkdownPro"
+support_dir="${MARKDOWNPRO_SUPPORT_DIR:-${HOME}/Library/Application Support/MarkdownPro}"
 separator=$'\x1f'
 
-# Mirrors Database.resolvedPath in Core: explicit override, then the pointer
-# file, then Prod. Any unrecognized pointer value means Prod.
+# Mirrors Database.resolvedPath in Core for whichever folder it is given:
+# explicit override, then the pointer file, then Prod. Any unrecognized pointer
+# value means Prod. The release folder has no pointer after the dev app's first
+# launch, so it resolves to Prod.
 resolve_database() {
   if [ -n "${MARKDOWNPRO_DB:-}" ]; then
     printf '%s' "${MARKDOWNPRO_DB/#\~/$HOME}"

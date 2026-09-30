@@ -19,7 +19,7 @@ case "$MARKDOWNPRO_SESSION" in
   *[!0-9A-Fa-f-]* | "") exit 0 ;;
 esac
 
-directory="${HOME}/Library/Application Support/MarkdownPro/sessions"
+directory="${MARKDOWNPRO_SUPPORT_DIR:-${HOME}/Library/Application Support/MarkdownPro}/sessions"
 mkdir -p "$directory" 2>/dev/null || exit 0
 
 target="${directory}/${MARKDOWNPRO_SESSION}.status"

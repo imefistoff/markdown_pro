@@ -140,6 +140,18 @@ case "$out" in
   *) fail "unrecognized pointer falls back to prod" "Prod database task" "$out" ;;
 esac
 
+# --- Case 9: MARKDOWNPRO_SUPPORT_DIR selects the folder holding the database
+custom_support="${tmp}/custom-support"
+mkdir -p "$custom_support"
+make_db "${custom_support}/markdownpro-dev.sqlite" "${tmp}/repo" \
+  "INSERT INTO tasks VALUES (1, 1, 'Custom folder task', 'todo', 'high', NULL, '$(now_minus_days 0)');"
+printf 'dev' > "${custom_support}/active-environment"
+out="$(env -u MARKDOWNPRO_DB MARKDOWNPRO_SUPPORT_DIR="$custom_support" CLAUDE_PROJECT_DIR="${tmp}/repo" HOME="${tmp}/empty-home" bash "$hook" 2>/dev/null)"
+case "$out" in
+  *"Custom folder task"*) pass "support dir override selects the database" ;;
+  *) fail "support dir override selects the database" "Custom folder task" "$out" ;;
+esac
+
 printf '\n'
 if [ "$failures" -eq 0 ]; then
   printf 'All cases passed.\n'
