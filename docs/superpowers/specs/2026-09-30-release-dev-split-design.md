@@ -55,7 +55,8 @@ forward, and an older build then opens it without complaint.
 | Data folder | `~/Library/Application Support/MarkdownPro/` | `~/Library/Application Support/MarkdownPro-Dev/` |
 | Environments | Prod only | Dev, Test |
 | MCP registration name | `markdownpro` | `markdownpro-dev` |
-| Icon | normal | normal with a DEV badge |
+
+The project has no app icon yet; the name is what tells the two apart in the Dock and menu bar. The dev build sets `CFBundleName` and `CFBundleDisplayName` to "MarkdownPro Dev"; `PRODUCT_NAME` stays `MarkdownPro` so build paths and UI tests do not move.
 
 A separate bundle ID gives each build its own UserDefaults suite, TCC grants and
 Keychain ACLs. The Keychain service name (`com.markdownpro.sync.github`) stays;
