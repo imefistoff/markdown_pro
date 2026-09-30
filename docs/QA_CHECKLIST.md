@@ -238,31 +238,33 @@ the items below are the live two-Mac GUI/network walk.
 - [ ] Revoke/expire the token → sync surfaces a non-blocking "Sync failed" error and the app keeps working; reconnecting with a fresh token resumes.
 - [ ] Disconnect clears the token (Keychain) and stops syncing (stays off after relaunch); the repo is untouched.
 
-## §11 Environments (Prod / Dev / Test)
+## §11 Environments (release = Prod; dev = Dev / Test)
 
-Setup: launch the app normally — **no** `MARKDOWNPRO_DB` in the environment (that
-override pins both the app and the MCP server to one file and disables switching).
+Setup: no `MARKDOWNPRO_DB` in the environment (that override pins both the app
+and the MCP server to one file and disables switching).
 
-- [ ] Launch (Prod) — existing projects present, no environment badge, toolbar
-      Environment menu shows a checkmark on **Prod**.
-- [ ] Switch to **Test** via the toolbar menu → board is empty, purple `TEST`
+- [ ] Launch the release app → existing projects present, no environment badge,
+      no Environment menu in the toolbar.
+- [ ] Launch **MarkdownPro Dev** → opens in Dev (empty board, amber `DEV` pill);
+      the toolbar Environment menu lists only **Dev** and **Test**.
+- [ ] In MarkdownPro Dev, switch to **Test** → board is empty, purple `TEST`
       pill at the top of the sidebar.
-- [ ] In a running Claude Code session, ask Claude to create a task → it appears
-      in Test on the next poll, **without** restarting the session (the MCP
-      re-reads the pointer per call).
-- [ ] Switch back to **Prod** → original projects intact, Test data absent,
-      badge gone.
-- [ ] Switch to **Dev** → empty board, amber `DEV` pill, independent of Test.
-- [ ] Quit and relaunch → the app reopens in the last selected environment.
-- [ ] With GitHub sync connected (Prod), switch to Dev → sync target label clears and no sync runs; switch back to Prod → sync resumes.
+- [ ] In a Claude Code session using `markdownpro-dev`, ask Claude to create a
+      task → it appears in Test on the next poll, **without** restarting the
+      session (the MCP re-reads the pointer per call).
+- [ ] Switch back to **Dev** → Test data absent, independent of Test.
+- [ ] Quit and relaunch MarkdownPro Dev → it reopens in the last selected environment.
+- [ ] MarkdownPro Dev never shows a sync target and Settings → Sync reads
+      "Sync runs only in the release app."; the release app's GitHub sync is unaffected.
 
 ## §12 Session briefing hook
 
 - [ ] Open a session in a repo whose project has a `repo_path` → the briefing
       lists that project's open tasks, newest work first.
 - [ ] Open a session in an unrelated repo → nothing is printed.
-- [ ] Switch the environment to Dev and open a session → the briefing reflects
-      the Dev board, not Prod.
+- [ ] In MarkdownPro Dev, switch to Test and open a session started from it →
+      the briefing reflects the Test board. A session from the release app
+      briefs from Prod.
 - [ ] Rename the database file to simulate a missing database → the session
       still starts, with no briefing and no error.
 - [ ] A task carrying a stale flag → the briefing names `/markdownpro-sweep`
@@ -322,7 +324,8 @@ reaped, which counts as still there.
       which is correct, not a bug.
 - [ ] A session started via **Open in Warp** produces no sidebar row and
       writes no file under
-      `~/Library/Application Support/MarkdownPro/sessions/`.
+      the spawning app's `sessions/` folder (`MarkdownPro/` for release,
+      `MarkdownPro-Dev/` for MarkdownPro Dev).
 - [ ] Closing a tab whose process is still running shows a confirmation —
       whatever its dot says, and including a bare shell with no dot at all;
       **Keep it open** leaves it running, **Close and stop it** closes it. A
@@ -353,7 +356,8 @@ reaped, which counts as still there.
       session row under any Dev project (including a Dev project that happens
       to have the same id), no tab strip, and none of their pids left in `ps`.
 - [ ] Quit with two tabs open and one **Open in Warp** session still running,
-      then relaunch. `~/Library/Application Support/MarkdownPro/sessions/` is
+      then relaunch. The spawning app's `sessions/` folder (`MarkdownPro/` or
+      `MarkdownPro-Dev/` under `~/Library/Application Support/`) is
       empty, `launch/` holds no `session-*.sh`, and `launch/markdownpro-task-*.sh`
       is untouched with its Warp session still alive.
 - [ ] `kill -9` the app (`pkill -9 -f MarkdownPro.app`) with two sessions

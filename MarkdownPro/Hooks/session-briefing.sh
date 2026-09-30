@@ -11,28 +11,28 @@ support_dir="${MARKDOWNPRO_SUPPORT_DIR:-${HOME}/Library/Application Support/Mark
 separator=$'\x1f'
 
 # Mirrors Database.resolvedPath in Core for whichever folder it is given:
-# explicit override, then the pointer file, then Prod. Any unrecognized pointer
-# value means Prod. The release folder has no pointer after the dev app's first
-# launch, so it resolves to Prod.
+# explicit override first. A folder named MarkdownPro is the release install:
+# always Prod, any pointer ignored. Any other folder is a dev install: the
+# pointer may pick dev or test, anything else means dev.
 resolve_database() {
   if [ -n "${MARKDOWNPRO_DB:-}" ]; then
     printf '%s' "${MARKDOWNPRO_DB/#\~/$HOME}"
     return
   fi
 
-  local environment="prod" pointer="${support_dir}/active-environment" raw
+  if [ "$(basename "$support_dir")" = "MarkdownPro" ]; then
+    printf '%s' "${support_dir}/markdownpro.sqlite"
+    return
+  fi
+
+  local environment="dev" pointer="${support_dir}/active-environment" raw
   if [ -r "$pointer" ]; then
     raw="$(tr -d '[:space:]' < "$pointer" 2>/dev/null)"
     case "$raw" in
-      dev|test|prod) environment="$raw" ;;
+      dev|test) environment="$raw" ;;
     esac
   fi
-
-  case "$environment" in
-    dev)  printf '%s' "${support_dir}/markdownpro-dev.sqlite" ;;
-    test) printf '%s' "${support_dir}/markdownpro-test.sqlite" ;;
-    *)    printf '%s' "${support_dir}/markdownpro.sqlite" ;;
-  esac
+  printf '%s' "${support_dir}/markdownpro-${environment}.sqlite"
 }
 
 command -v sqlite3 >/dev/null 2>&1 || exit 0

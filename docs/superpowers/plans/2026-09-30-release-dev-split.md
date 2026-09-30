@@ -1130,7 +1130,8 @@ git commit -m "docs+scripts: release and dev install procedures, QA §14 (#73)"
 Not for a subagent. After the whole-branch review and merge into `main`:
 
 1. Build Release with this Mac's Apple Development identity (`Config/Signing.local.xcconfig` with the team the user names) and `ditto` it to `/Applications/MarkdownPro.app`.
-2. Quit the old app. Launch the new release app; confirm it opens the real board (`Application Support/MarkdownPro/markdownpro.sqlite`) and has no environment menu.
-3. `scripts/install-dev.sh`; launch MarkdownPro Dev; confirm the dev/test databases moved and the release folder has no `active-environment`.
-4. With the user's go-ahead: `claude mcp remove -s user markdownpro`, then add both registrations from the spec. Restart Claude sessions.
-5. Walk QA §14 with the user.
+2. Quit the old app. Launch the new release app; confirm it opens the real board (`Application Support/MarkdownPro/markdownpro.sqlite`) and has no environment menu. Also confirm the hardened runtime did not break anything: a terminal tab spawns a shell, and the reader renders markdown.
+3. `scripts/install-dev.sh`; launch MarkdownPro Dev; confirm the dev/test databases moved and the release folder has no `active-environment`. Do this BEFORE registering `markdownpro-dev` and before any dev-flavor MCP server starts: a dev server that runs first creates an empty `MarkdownPro-Dev/markdownpro-dev.sqlite`, and the legacy move then skips the old dev data forever.
+4. Re-copy the updated hooks from `MarkdownPro/Hooks/` to the paths registered in `~/.claude/settings.json` (back up each target first). Install `session-status.sh` too if the user wants status dots.
+5. With the user's go-ahead: `claude mcp remove -s user markdownpro`, then add both registrations from the spec. Restart Claude sessions.
+6. Walk QA §14 with the user.

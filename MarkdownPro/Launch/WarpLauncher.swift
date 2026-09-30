@@ -17,7 +17,7 @@ struct WarpLauncher: TerminalLauncher {
         try FileManager.default.createDirectory(at: launchDir, withIntermediateDirectories: true)
 
         let scriptURL = launchDir.appendingPathComponent("\(script.configName).sh")
-        try script.script.write(to: scriptURL, atomically: true, encoding: .utf8)
+        try scriptText(for: script).write(to: scriptURL, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
 
         let warpDir = FileManager.default.homeDirectoryForCurrentUser
@@ -30,6 +30,11 @@ struct WarpLauncher: TerminalLauncher {
         // configName is ascii (markdownpro-task-N) so the URL needs no escaping.
         guard let uri = URL(string: "warp://launch/\(script.configName)") else { throw URLError(.badURL) }
         NSWorkspace.shared.open(uri)
+    }
+
+    private func scriptText(for script: LaunchScript) -> String {
+        let supportDir = LaunchScriptBuilder.shellQuoted(AppFlavor.supportDirectory().path)
+        return "export MARKDOWNPRO_SUPPORT_DIR=\(supportDir)\n" + script.script
     }
 
     /// Warp launch-configuration YAML. The schema is external/versioned — confirm

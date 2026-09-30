@@ -77,4 +77,4 @@ fastlane/test_output
 Config/Signing.local.xcconfig
 
 # xcodebuild -derivedDataPath build/… used by verification and release builds.
-build/
+/build/

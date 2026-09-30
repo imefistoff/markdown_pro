@@ -13,7 +13,9 @@ struct AppSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Sync").font(.title2.bold())
-            if let target = store.syncTargetLabel {
+            if AppFlavor.current == .dev {
+                Text("Sync runs only in the release app.").foregroundStyle(.secondary)
+            } else if let target = store.syncTargetLabel {
                 HStack {
                     Text("Connected — \(target)").foregroundStyle(.secondary)
                     Spacer()

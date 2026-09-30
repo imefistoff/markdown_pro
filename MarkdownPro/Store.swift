@@ -88,7 +88,7 @@ final class Store: ObservableObject {
             let repo = Repository(db: db)
             self.repo = repo
             lastDataVersion = db.dataVersion()
-            if activeEnvironment == .prod, try repo.listProjects(includeArchived: true).isEmpty {
+            if ScratchRun.isActive || activeEnvironment == .prod, try repo.listProjects(includeArchived: true).isEmpty {
                 try seedFirstRun(repo)
             }
             refresh()
@@ -116,11 +116,10 @@ final class Store: ObservableObject {
         let projectId = try repo.createProject(name: "Getting Started", color: "#5E6AD2")
         try repo.createTask(projectId: projectId,
                             title: "Connect Claude Code via MCP",
-                            details: "Run the command from the README, then ask Claude to `list_projects`.",
+                            details: "Register the bundled server: `claude mcp add -s user markdownpro -- /Applications/MarkdownPro.app/Contents/MacOS/markdownpro-mcp` (see the README), then ask Claude to `list_projects`.",
                             status: .todo, priority: .high,
                             labels: ["setup"],
-                            subtasks: ["Build mcp-server with swift build",
-                                       "claude mcp add markdownpro",
+                            subtasks: ["Register the bundled markdownpro-mcp (see the README)",
                                        "Ask Claude to create a task"])
         try repo.createTask(projectId: projectId,
                             title: "Open a markdown folder in the reader",
@@ -268,6 +267,7 @@ final class Store: ObservableObject {
     /// GitHub, and syncs. Returns nil on success or a user-facing error message.
     @discardableResult
     func connectGitHub(owner: String, repo: String, token: String) -> String? {
+        guard AppFlavor.current == .release else { return "Sync runs only in the release app." }
         guard let store = self.repo else { return "No database" }
         do {
             let deviceId = try store.syncState().deviceId
