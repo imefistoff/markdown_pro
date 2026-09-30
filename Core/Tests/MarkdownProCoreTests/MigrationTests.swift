@@ -1,3 +1,4 @@
+import SQLite3
 import XCTest
 @testable import MarkdownProCore
 
@@ -206,5 +207,22 @@ final class MigrationTests: XCTestCase {
     func testSchemaVersionMatchesTheLastMigration() throws {
         let db = try Database.open(path: ":memory:")
         XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), Int64(Database.schemaVersion))
+    }
+
+    func testNewerSchemaInRollbackJournalFileIsRefusedWithoutWriting() throws {
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mdpro-newer-delete-\(UUID().uuidString).sqlite").path
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(path, &handle), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(handle, "PRAGMA journal_mode = DELETE; CREATE TABLE t(x); PRAGMA user_version = \(Database.schemaVersion + 1)", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(handle)
+        let before = try Data(contentsOf: URL(fileURLWithPath: path))
+
+        XCTAssertThrowsError(try Database.open(path: path)) { error in
+            XCTAssertEqual(error as? DatabaseError,
+                           .newerSchema(found: Database.schemaVersion + 1, supported: Database.schemaVersion))
+        }
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), before)
     }
 }

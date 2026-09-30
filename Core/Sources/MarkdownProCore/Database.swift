@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 /// The three fixed databases the app can point at. Prod is the original
 /// database; Dev and Test are independent scratch boards that start empty.
@@ -46,9 +47,28 @@ public enum Database {
         let resolved = path ?? defaultPath()
         let parent = (resolved as NSString).deletingLastPathComponent
         try? FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
+        try refuseNewerSchema(atPath: resolved)
         let connection = try SQLiteConnection(path: resolved)
         try migrate(connection)
         return connection
+    }
+
+    /// Runs before `SQLiteConnection.init`, whose WAL pragma rewrites the header
+    /// of a rollback-journal file. A missing or unreadable file passes; `migrate`
+    /// repeats the check on the real connection.
+    private static func refuseNewerSchema(atPath path: String) throws {
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        var probe: OpaquePointer?
+        defer { sqlite3_close(probe) }
+        guard sqlite3_open_v2(path, &probe, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return }
+        var statement: OpaquePointer?
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_prepare_v2(probe, "PRAGMA user_version", -1, &statement, nil) == SQLITE_OK,
+              sqlite3_step(statement) == SQLITE_ROW else { return }
+        let found = Int(sqlite3_column_int64(statement, 0))
+        guard found <= schemaVersion else {
+            throw DatabaseError.newerSchema(found: found, supported: schemaVersion)
+        }
     }
 
     static let pointerFileName = "active-environment"
