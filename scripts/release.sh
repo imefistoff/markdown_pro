@@ -29,7 +29,7 @@ fi
 
 MCP_SWIFT_BUILD_FLAGS="$mcp_flags" xcodebuild -project MarkdownPro.xcodeproj -scheme MarkdownPro \
   -configuration Release -archivePath "$out/MarkdownPro.xcarchive" \
-  CODE_SIGN_IDENTITY="Developer ID Application" "${arch_flags[@]}" archive
+  CODE_SIGN_IDENTITY="Developer ID Application" ${arch_flags[@]+"${arch_flags[@]}"} archive
 
 xcodebuild -exportArchive -archivePath "$out/MarkdownPro.xcarchive" \
   -exportOptionsPlist Config/ExportOptions.plist -exportPath "$out/export"

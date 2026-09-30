@@ -81,7 +81,9 @@ Run on the Mac that holds the paid account's Developer ID certificate.
    (`UNIVERSAL=1` builds arm64 + x86_64).
 
 The script archives, exports with Developer ID, packages
-`build/release/MarkdownPro-X.Y.Z.dmg`, notarizes, and staples it. The tag
+`build/release/MarkdownPro-X.Y.Z.dmg`, notarizes, and staples it. The exported app lands in
+`build/release/export/` and the `.dmg` in `build/release/`; move the app to
+`/Applications` before the registration command below works. The tag
 sets `CFBundleShortVersionString`; the commit count sets `CFBundleVersion`.
 Register the release server once:
 
