@@ -181,4 +181,30 @@ final class MigrationTests: XCTestCase {
             "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_projects_uuid'")
         XCTAssertEqual(uuidIndexes.count, 1)
     }
+
+    func testNewerSchemaIsRefusedWithoutWriting() throws {
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mdpro-newer-\(UUID().uuidString).sqlite").path
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let raw = try SQLiteConnection(path: path)
+        try raw.execute("PRAGMA user_version = \(Database.schemaVersion + 1)")
+        raw.close()
+        let before = try Data(contentsOf: URL(fileURLWithPath: path))
+
+        XCTAssertThrowsError(try Database.open(path: path)) { error in
+            XCTAssertEqual(error as? DatabaseError,
+                           .newerSchema(found: Database.schemaVersion + 1, supported: Database.schemaVersion))
+        }
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), before)
+    }
+
+    func testNewerSchemaMessageNamesBothVersions() {
+        let message = DatabaseError.newerSchema(found: 6, supported: 5).description
+        XCTAssertEqual(message, "This database was written by a newer MarkdownPro (schema 6; this build knows 5). Update the app.")
+    }
+
+    func testSchemaVersionMatchesTheLastMigration() throws {
+        let db = try Database.open(path: ":memory:")
+        XCTAssertEqual(try db.query("PRAGMA user_version").first?.int("user_version"), Int64(Database.schemaVersion))
+    }
 }

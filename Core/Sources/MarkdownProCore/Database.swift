@@ -6,6 +6,19 @@ public enum AppEnvironment: String, CaseIterable, Sendable {
     case prod, dev, test
 }
 
+public enum DatabaseError: Error, Equatable, CustomStringConvertible {
+    /// The file was migrated by a newer build. Opening it here could write rows
+    /// the newer schema forbids, so nothing is written at all.
+    case newerSchema(found: Int, supported: Int)
+
+    public var description: String {
+        switch self {
+        case let .newerSchema(found, supported):
+            "This database was written by a newer MarkdownPro (schema \(found); this build knows \(supported)). Update the app."
+        }
+    }
+}
+
 /// Opens the shared database and applies schema migrations.
 /// Both the app and the MCP server go through this type, so either
 /// one can safely be launched first.
@@ -76,8 +89,15 @@ public enum Database {
         try Data(env.rawValue.utf8).write(to: url, options: .atomic)
     }
 
+    /// The highest `user_version` this build's `migrate` writes. Bump it with
+    /// every new migration step.
+    public static let schemaVersion = 5
+
     static func migrate(_ db: SQLiteConnection) throws {
         let version = try db.query("PRAGMA user_version").first?.int("user_version") ?? 0
+        guard version <= Int64(schemaVersion) else {
+            throw DatabaseError.newerSchema(found: Int(version), supported: schemaVersion)
+        }
         if version < 1 {
             try db.transaction {
                 try db.execute("""
