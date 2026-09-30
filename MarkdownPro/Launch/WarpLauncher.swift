@@ -13,8 +13,7 @@ struct WarpLauncher: TerminalLauncher {
     }
 
     func launch(_ script: LaunchScript) throws {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let launchDir = support.appendingPathComponent("MarkdownPro/launch", isDirectory: true)
+        let launchDir = AppFlavor.supportDirectory().appendingPathComponent("launch", isDirectory: true)
         try FileManager.default.createDirectory(at: launchDir, withIntermediateDirectories: true)
 
         let scriptURL = launchDir.appendingPathComponent("\(script.configName).sh")

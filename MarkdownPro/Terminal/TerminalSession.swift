@@ -230,9 +230,8 @@ final class TerminalSession: Identifiable, ObservableObject {
     }
 
     static var launchDirectory: URL {
-        FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("MarkdownPro/launch", isDirectory: true)
+        AppFlavor.supportDirectory()
+            .appendingPathComponent("launch", isDirectory: true)
     }
 
     /// Deletes leftover `session-*.sh` scripts from sessions that never closed
@@ -258,10 +257,14 @@ final class TerminalSession: Identifiable, ObservableObject {
     /// started outside the app has no such variable, so the status hook exits
     /// immediately. Inheriting wholesale also carries `MARKDOWNPRO_DB`, which is
     /// correct — a scratch run's sessions must stay on the scratch board.
+    /// `MARKDOWNPRO_SUPPORT_DIR` points the hook scripts at this app's folder:
+    /// they write status and read the board under it, so a terminal belongs to
+    /// the app that opened it.
     static func environment(sessionID: UUID) -> [String] {
         var environment = ProcessInfo.processInfo.environment
         environment["TERM"] = "xterm-256color"
         environment["MARKDOWNPRO_SESSION"] = sessionID.uuidString
+        environment["MARKDOWNPRO_SUPPORT_DIR"] = AppFlavor.supportDirectory().path
         return environment.map { "\($0.key)=\($0.value)" }
     }
 }

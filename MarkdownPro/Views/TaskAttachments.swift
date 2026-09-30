@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import MarkdownProCore
 
 /// File-based image attachments for a task description. Images live on disk under
 /// Application Support (NOT in the DB, so they don't sync), keyed by task id:
@@ -7,8 +8,8 @@ import AppKit
 /// plain `[image N]` token; the thumbnail strip below the editor lists the files.
 enum TaskAttachments {
     static func directory(taskId: Int64) -> URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return support.appendingPathComponent("MarkdownPro/attachments/task-\(taskId)", isDirectory: true)
+        AppFlavor.supportDirectory()
+            .appendingPathComponent("attachments/task-\(taskId)", isDirectory: true)
     }
 
     /// The task's image files, ordered by their numeric filename (1.png, 2.png…).

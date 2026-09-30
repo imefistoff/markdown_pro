@@ -80,6 +80,9 @@ final class Store: ObservableObject {
     @Published private(set) var syncTargetLabel: String?
 
     init() {
+        if AppFlavor.current == .dev, !ScratchRun.isActive {
+            for line in LegacyDataMove.run() { NSLog("MarkdownPro: %@", line) }
+        }
         do {
             let db = try Database.open()
             let repo = Repository(db: db)
@@ -89,6 +92,8 @@ final class Store: ObservableObject {
                 try seedFirstRun(repo)
             }
             refresh()
+        } catch let error as DatabaseError {
+            errorMessage = error.description
         } catch {
             errorMessage = "Could not open database: \(error)"
         }
@@ -182,7 +187,11 @@ final class Store: ObservableObject {
         } catch {
             // Roll the pointer back so the app and MCP stay on the working DB.
             try? Database.setActiveEnvironment(activeEnvironment)
-            errorMessage = "Could not open \(env.rawValue) database: \(error)"
+            if let databaseError = error as? DatabaseError {
+                errorMessage = databaseError.description
+            } else {
+                errorMessage = "Could not open \(env.rawValue) database: \(error)"
+            }
             return
         }
         // Commit the switch: drop sync, swap connections, rebuild state.
