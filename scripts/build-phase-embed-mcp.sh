@@ -23,4 +23,4 @@ identity="${EXPANDED_CODE_SIGN_IDENTITY:--}"
 # Notarization needs a secure timestamp; ad-hoc and dev signing must not wait on the network.
 timestamp="--timestamp=none"
 if [ "$CONFIGURATION" = "Release" ] && [ "$identity" != "-" ]; then timestamp="--timestamp"; fi
-codesign --force --options runtime "$timestamp" --sign "$identity" "$destination"
+codesign --force --options runtime --identifier com.markdownpro.mcp "$timestamp" --sign "$identity" "$destination"

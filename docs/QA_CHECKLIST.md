@@ -370,3 +370,15 @@ reaped, which counts as still there.
       they exercise the board, reached through the row's dashboard button —
       no test here drives a terminal, so a green suite says nothing about this
       section.
+
+## §14 Release and dev installs
+
+Setup: release app installed in `/Applications` (registered as `markdownpro`),
+dev app from `scripts/install-dev.sh` (registered as `markdownpro-dev`).
+
+- [ ] Both apps run at once; a task created in one never appears in the other.
+- [ ] Each MCP server writes only to its own board.
+- [ ] A dev-app terminal writes status to `MarkdownPro-Dev/sessions`.
+- [ ] A Claude session launched from the dev app writes to the dev board.
+- [ ] Labels are right in Settings and About.
+- [ ] A database with `user_version` raised by hand is refused by both.

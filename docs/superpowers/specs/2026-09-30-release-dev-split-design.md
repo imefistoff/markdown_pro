@@ -154,8 +154,9 @@ A Run Script phase in the app target, after Sources:
 `mcp-server/.build`. `ENABLE_HARDENED_RUNTIME = YES` — notarization requires it
 for every executable.
 
-The phase declares inputs (`mcp-server/Sources`, `Core/Sources`) and the output
-binary so incremental builds skip it when nothing changed.
+The phase always runs (`alwaysOutOfDate`). SwiftPM's own incremental build makes
+a no-change run cheap, and Xcode cannot see the package sources as inputs of a
+folder.
 
 Architecture: host architecture by default. `release.sh` passes
 `--arch arm64 --arch x86_64` only if `UNIVERSAL=1`.
