@@ -38,10 +38,7 @@ public struct ImportPreview: Sendable {
 public enum ProjectImporter {
 
     public static func defaultDocumentsDirectory() -> URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return support
-            .appendingPathComponent("MarkdownPro", isDirectory: true)
-            .appendingPathComponent("Imported", isDirectory: true)
+        AppFlavor.supportDirectory().appendingPathComponent("Imported", isDirectory: true)
     }
 
     // MARK: - Preview

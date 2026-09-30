@@ -117,27 +117,64 @@ case "$out" in
   *) fail "worktree directory matches its repo" "Worktree work" "$out" ;;
 esac
 
-# --- Case 7: the pointer file selects the database when MARKDOWNPRO_DB is unset
+# --- Case 7: dev-style folder: the pointer selects test over the dev default
 fake_home="${tmp}/home"
+dev_support="${tmp}/dev-flavor/MarkdownPro-Dev"
+mkdir -p "$dev_support"
+make_db "${dev_support}/markdownpro-dev.sqlite" "${tmp}/repo" \
+  "INSERT INTO tasks VALUES (1, 1, 'Dev database task', 'todo', 'high', NULL, '$(now_minus_days 0)');"
+make_db "${dev_support}/markdownpro-test.sqlite" "${tmp}/repo" \
+  "INSERT INTO tasks VALUES (1, 1, 'Test database task', 'todo', 'high', NULL, '$(now_minus_days 0)');"
+printf 'test' > "${dev_support}/active-environment"
+out="$(env -u MARKDOWNPRO_DB MARKDOWNPRO_SUPPORT_DIR="$dev_support" CLAUDE_PROJECT_DIR="${tmp}/repo" HOME="$fake_home" bash "$hook" 2>/dev/null)"
+case "$out" in
+  *"Test database task"*) pass "pointer file selects the test database in a dev folder" ;;
+  *) fail "pointer file selects the test database in a dev folder" "Test database task" "$out" ;;
+esac
+
+# --- Case 7b: dev-style folder with no pointer briefs from the dev database
+rm "${dev_support}/active-environment"
+out="$(env -u MARKDOWNPRO_DB MARKDOWNPRO_SUPPORT_DIR="$dev_support" CLAUDE_PROJECT_DIR="${tmp}/repo" HOME="$fake_home" bash "$hook" 2>/dev/null)"
+case "$out" in
+  *"Dev database task"*) pass "dev folder without pointer defaults to the dev database" ;;
+  *) fail "dev folder without pointer defaults to the dev database" "Dev database task" "$out" ;;
+esac
+
+# --- Case 7c: dev-style folder with an unrecognized pointer (prod) still means dev
+printf 'prod' > "${dev_support}/active-environment"
+out="$(env -u MARKDOWNPRO_DB MARKDOWNPRO_SUPPORT_DIR="$dev_support" CLAUDE_PROJECT_DIR="${tmp}/repo" HOME="$fake_home" bash "$hook" 2>/dev/null)"
+case "$out" in
+  *"Dev database task"*) pass "dev folder rejects a prod pointer" ;;
+  *) fail "dev folder rejects a prod pointer" "Dev database task" "$out" ;;
+esac
+
+# --- Setup for case 8: release folder with both databases and a stale dev pointer
 support="${fake_home}/Library/Application Support/MarkdownPro"
 mkdir -p "$support"
 make_db "${support}/markdownpro-dev.sqlite" "${tmp}/repo" \
-  "INSERT INTO tasks VALUES (1, 1, 'Dev database task', 'todo', 'high', NULL, '$(now_minus_days 0)');"
+  "INSERT INTO tasks VALUES (1, 1, 'Stale dev task', 'todo', 'high', NULL, '$(now_minus_days 0)');"
 make_db "${support}/markdownpro.sqlite" "${tmp}/repo" \
   "INSERT INTO tasks VALUES (1, 1, 'Prod database task', 'todo', 'high', NULL, '$(now_minus_days 0)');"
 printf 'dev' > "${support}/active-environment"
+
+# --- Case 8: the release folder is always prod, even with a stale dev pointer
 out="$(env -u MARKDOWNPRO_DB CLAUDE_PROJECT_DIR="${tmp}/repo" HOME="$fake_home" bash "$hook" 2>/dev/null)"
 case "$out" in
-  *"Dev database task"*) pass "pointer file selects the dev database" ;;
-  *) fail "pointer file selects the dev database" "Dev database task" "$out" ;;
+  *"Prod database task"*) pass "release folder ignores a stale dev pointer" ;;
+  *) fail "release folder ignores a stale dev pointer" "Prod database task" "$out" ;;
 esac
 
-# --- Case 8: an unrecognized pointer value falls back to prod
-printf 'nonsense' > "${support}/active-environment"
-out="$(env -u MARKDOWNPRO_DB CLAUDE_PROJECT_DIR="${tmp}/repo" HOME="$fake_home" bash "$hook" 2>/dev/null)"
+# --- Case 9: MARKDOWNPRO_SUPPORT_DIR selects the folder holding the database
+# (basename is not MarkdownPro, so it is a dev folder)
+custom_support="${tmp}/custom-support"
+mkdir -p "$custom_support"
+make_db "${custom_support}/markdownpro-dev.sqlite" "${tmp}/repo" \
+  "INSERT INTO tasks VALUES (1, 1, 'Custom folder task', 'todo', 'high', NULL, '$(now_minus_days 0)');"
+printf 'dev' > "${custom_support}/active-environment"
+out="$(env -u MARKDOWNPRO_DB MARKDOWNPRO_SUPPORT_DIR="$custom_support" CLAUDE_PROJECT_DIR="${tmp}/repo" HOME="${tmp}/empty-home" bash "$hook" 2>/dev/null)"
 case "$out" in
-  *"Prod database task"*) pass "unrecognized pointer falls back to prod" ;;
-  *) fail "unrecognized pointer falls back to prod" "Prod database task" "$out" ;;
+  *"Custom folder task"*) pass "support dir override selects the database" ;;
+  *) fail "support dir override selects the database" "Custom folder task" "$out" ;;
 esac
 
 printf '\n'

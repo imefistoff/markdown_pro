@@ -4,19 +4,17 @@ import MarkdownProCore
 /// Model Context Protocol server over stdio (newline-delimited JSON-RPC 2.0).
 /// Implemented by hand on Foundation only — no external dependencies.
 final class MCPServer {
-    private var repo: Repository
-    private var repoPath: String
+    private var openRepo: Repository?
+    private var openPath: String?
     private let stdout = FileHandle.standardOutput
     private let stderr = FileHandle.standardError
 
-    init() throws {
-        let path = Database.defaultPath()
-        repo = Repository(db: try Database.open(path: path))
-        repoPath = path
+    init() {
+        try? openCurrentDatabase()
     }
 
     func run() {
-        log("markdownpro-mcp started, db: \(Database.defaultPath())")
+        log("markdownpro-mcp started (\(AppFlavor.current.rawValue)), db: \(Database.defaultPath())")
         while let line = readLine(strippingNewline: true) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { continue }
@@ -61,10 +59,12 @@ final class MCPServer {
         switch method {
         case "initialize":
             let requested = params["protocolVersion"] as? String ?? "2024-11-05"
+            let version = Bundle.main.object(forInfoDictionaryKey: "MarkdownProBuildLabel") as? String
+                ?? "dev (unbundled)"
             sendResult(id: id, [
                 "protocolVersion": requested,
                 "capabilities": ["tools": [String: Any]()],
-                "serverInfo": ["name": "markdownpro", "version": "1.0.0"]
+                "serverInfo": ["name": "markdownpro", "version": version]
             ])
         case "ping":
             sendResult(id: id, [String: Any]())
@@ -104,23 +104,24 @@ final class MCPServer {
         }
     }
 
-    /// The app switches environments by rewriting the active-environment
-    /// pointer. Re-resolve it on every tool call so the next request lands
-    /// in the same environment as the app — no server restart needed.
-    /// (Launching with MARKDOWNPRO_DB set pins the path, so this becomes
-    /// a no-op — deliberate, for automated testing.)
-    private func reopenIfEnvironmentChanged() throws {
+    /// Re-resolves the database on every call: the app switches environments
+    /// by rewriting the pointer, and a database refused for a newer schema
+    /// must keep being refused — with the reason — on every call, not only
+    /// the first.
+    @discardableResult
+    private func openCurrentDatabase() throws -> Repository {
         let path = Database.defaultPath()
-        guard path != repoPath else { return }
-        let db = try Database.open(path: path) // open new before closing old
-        repo.db.close()
-        repo = Repository(db: db)
-        repoPath = path
-        log("switched db: \(path)")
+        if let openRepo, path == openPath { return openRepo }
+        let repo = Repository(db: try Database.open(path: path)) // open new before closing old
+        openRepo?.db.close()
+        openRepo = repo
+        openPath = path
+        log("db: \(path)")
+        return repo
     }
 
     private func callTool(name: String, arguments args: [String: Any]) throws -> String {
-        try reopenIfEnvironmentChanged()
+        let repo = try openCurrentDatabase()
         switch name {
         case "list_projects":
             let projects = try repo.listProjects(includeArchived: bool(args, "include_archived") ?? false)

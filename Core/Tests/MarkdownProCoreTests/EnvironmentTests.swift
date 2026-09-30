@@ -36,63 +36,84 @@ final class EnvironmentTests: XCTestCase {
     }
 
     func testMissingPointerDefaultsToProd() {
-        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch), .prod)
+        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch, flavor: .release), .prod)
     }
 
     func testEmptyOrGarbagePointerDefaultsToProd() throws {
         let pointer = scratch.appendingPathComponent("active-environment")
         try Data("staging\n".utf8).write(to: pointer)
-        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch), .prod)
+        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch, flavor: .release), .prod)
         try Data("".utf8).write(to: pointer)
-        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch), .prod)
+        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch, flavor: .release), .prod)
     }
 
     func testPointerToleratesSurroundingWhitespace() throws {
         let pointer = scratch.appendingPathComponent("active-environment")
-        try Data("  dev\n".utf8).write(to: pointer)
-        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch), .dev)
+        try Data("  test\n".utf8).write(to: pointer)
+        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch, flavor: .dev), .test)
     }
 
     func testSetActiveEnvironmentRoundTrips() throws {
-        for env in AppEnvironment.allCases {
+        let cases: [(AppFlavor, AppEnvironment)] = [(.dev, .dev), (.dev, .test), (.release, .prod)]
+        for (flavor, env) in cases {
             try Database.setActiveEnvironment(env, supportDir: scratch)
-            XCTAssertEqual(Database.activeEnvironment(supportDir: scratch), env)
+            XCTAssertEqual(Database.activeEnvironment(supportDir: scratch, flavor: flavor), env)
         }
     }
 
     func testEnvVarOverrideWinsOverPointer() throws {
         try Database.setActiveEnvironment(.dev, supportDir: scratch)
         XCTAssertEqual(
-            Database.resolvedPath(envOverride: "/tmp/override.sqlite", supportDir: scratch),
+            Database.resolvedPath(envOverride: "/tmp/override.sqlite", supportDir: scratch, flavor: .dev),
             "/tmp/override.sqlite")
     }
 
     func testEmptyEnvVarIsIgnored() throws {
         try Database.setActiveEnvironment(.dev, supportDir: scratch)
         XCTAssertEqual(
-            Database.resolvedPath(envOverride: "", supportDir: scratch),
+            Database.resolvedPath(envOverride: "", supportDir: scratch, flavor: .dev),
             scratch.appendingPathComponent("markdownpro-dev.sqlite").path)
     }
 
     func testPointerSelectsDatabaseFile() throws {
         XCTAssertEqual(
-            Database.resolvedPath(envOverride: nil, supportDir: scratch),
+            Database.resolvedPath(envOverride: nil, supportDir: scratch, flavor: .release),
             scratch.appendingPathComponent("markdownpro.sqlite").path)
         try Database.setActiveEnvironment(.test, supportDir: scratch)
         XCTAssertEqual(
-            Database.resolvedPath(envOverride: nil, supportDir: scratch),
+            Database.resolvedPath(envOverride: nil, supportDir: scratch, flavor: .dev),
             scratch.appendingPathComponent("markdownpro-test.sqlite").path)
     }
 
     func testEnvironmentsAreIndependent() throws {
         try Database.setActiveEnvironment(.dev, supportDir: scratch)
-        let dev = try Database.open(path: Database.resolvedPath(envOverride: nil, supportDir: scratch))
+        let dev = try Database.open(path: Database.resolvedPath(envOverride: nil, supportDir: scratch, flavor: .dev))
         try dev.execute("CREATE TABLE marker(x INTEGER)")
         dev.close()
         try Database.setActiveEnvironment(.test, supportDir: scratch)
-        let test = try Database.open(path: Database.resolvedPath(envOverride: nil, supportDir: scratch))
+        let test = try Database.open(path: Database.resolvedPath(envOverride: nil, supportDir: scratch, flavor: .dev))
         XCTAssertTrue(try test.query("SELECT name FROM sqlite_master WHERE name = 'marker'").isEmpty,
                       "a table created in Dev must not exist in Test")
         test.close()
+    }
+
+    func testReleaseIgnoresAStaleDevPointer() throws {
+        try Database.setActiveEnvironment(.dev, supportDir: scratch)
+        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch, flavor: .release), .prod)
+        XCTAssertEqual(Database.resolvedPath(envOverride: nil, supportDir: scratch, flavor: .release),
+                       scratch.appendingPathComponent("markdownpro.sqlite").path)
+    }
+
+    func testDevIgnoresAProdPointerAndDefaultsToDev() throws {
+        try Database.setActiveEnvironment(.prod, supportDir: scratch)
+        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch, flavor: .dev), .dev)
+        try FileManager.default.removeItem(at: scratch.appendingPathComponent("active-environment"))
+        XCTAssertEqual(Database.activeEnvironment(supportDir: scratch, flavor: .dev), .dev)
+    }
+
+    func testDevHonoursATestPointer() throws {
+        try Database.setActiveEnvironment(.test, supportDir: scratch)
+        XCTAssertEqual(Database.resolvedPath(envOverride: nil, supportDir: scratch, flavor: .dev),
+                       scratch.appendingPathComponent("markdownpro-test.sqlite").path)
     }
 }

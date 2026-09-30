@@ -338,14 +338,14 @@ struct SidebarView: View {
             }
         }
         .toolbar {
-            if !store.environmentPinned {
+            if !store.environmentPinned, AppFlavor.current.environments.count > 1 {
                 ToolbarItem(id: "environmentMenu") {
                     Menu {
                         Picker("Environment", selection: Binding(
                             get: { store.activeEnvironment },
                             set: { switchEnvironment(to: $0) }
                         )) {
-                            ForEach(AppEnvironment.allCases, id: \.self) { env in
+                            ForEach(AppFlavor.current.environments, id: \.self) { env in
                                 SwiftUI.Label(env.label, systemImage: env.icon).tag(env)
                             }
                         }

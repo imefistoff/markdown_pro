@@ -122,9 +122,12 @@ hours should leave enough behind for a cold session to resume.
 
 ## Environment
 
-Three databases exist: Prod, Dev, Test. Resolution order is `MARKDOWNPRO_DB`,
-then the `active-environment` pointer, then Prod. The MCP server re-reads the
-pointer per call, so it follows the app.
+Two installs, each with its own folder. The release app and its bundled
+`markdownpro` server use Prod only (`MarkdownPro/`). MarkdownPro Dev and the
+unbundled `markdownpro-dev` server use Dev and Test (`MarkdownPro-Dev/`),
+default Dev. Resolution order is `MARKDOWNPRO_DB`, then (dev folder only) the
+`active-environment` pointer, then the flavor default. The dev server re-reads
+the pointer per call, so it follows the app.
 
 Never write board state from a scratch or test run into Prod. If you are
 unsure which environment is live, ask before writing.

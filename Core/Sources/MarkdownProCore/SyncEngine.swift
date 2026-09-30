@@ -93,8 +93,7 @@ public final class SyncEngine {
         if let override = ProcessInfo.processInfo.environment["MARKDOWNPRO_SYNC_ROOT"], !override.isEmpty {
             return URL(fileURLWithPath: (override as NSString).expandingTildeInPath)
         }
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return support.appendingPathComponent("MarkdownPro/Synced", isDirectory: true)
+        return AppFlavor.supportDirectory().appendingPathComponent("Synced", isDirectory: true)
     }
 
     /// The blobs whose hashes appear in this publish batch and are present locally.

@@ -9,7 +9,9 @@ where a library beats hand-rolling one.
 
 Claude may run state-changing git commands **in this repository only** —
 commit, branch, worktree. This overrides the global read-only-git rule, which
-still holds everywhere else. Push and merge to `main` stay the user's.
+still holds everywhere else. Claude may merge feature branches into `dev`.
+Merges and pushes to `main`, and tags, stay the user's. `main` holds release
+states only.
 
 ## Layout
 
@@ -30,10 +32,15 @@ still holds everywhere else. Push and merge to `main` stay the user's.
 ## Build / run / test
 
 ```bash
-# App (or use XcodeBuildMCP tools if available)
+# App (or use XcodeBuildMCP tools if available). Debug = the dev flavor,
+# displayed "MarkdownPro Dev"; Release = the release flavor.
 xcodebuild -project MarkdownPro.xcodeproj -scheme MarkdownPro -configuration Debug build
 
-# MCP server
+# Install the dev app at ~/Applications/MarkdownPro Dev.app; release: scripts/release.sh
+scripts/install-dev.sh
+
+# MCP server — ships inside the app (Contents/MacOS/markdownpro-mcp).
+# A bare swift build of mcp-server gives a dev server (no flavor key).
 cd mcp-server && swift build -c release        # binary: .build/release/markdownpro-mcp
 
 # Core package tests (add tests under Core/Tests/MarkdownProCoreTests)
@@ -56,17 +63,21 @@ Run the built app from the CLI:
   from the MCP server.
 - The app polls `PRAGMA data_version` (1.5 s) to pick up MCP writes —
   never add a second write path that bypasses the shared SQLite file.
-- Schema changes: bump `PRAGMA user_version` and add a migration step in
+- Schema changes: bump `PRAGMA user_version` (and `Database.schemaVersion`) and add a migration step in
   `Core/Sources/MarkdownProCore/Database.swift`. Both processes migrate
   on open, so migrations must be idempotent and ordered.
-- DB location: `~/Library/Application Support/MarkdownPro/` — three fixed
-  environments (`markdownpro.sqlite` = prod, `markdownpro-dev.sqlite`,
-  `markdownpro-test.sqlite`) selected by the one-line `active-environment`
-  pointer file in the same directory (missing/invalid → prod). `MARKDOWNPRO_DB`
-  overrides everything (useful for testing against a scratch DB) — which also
-  means the MCP server must be registered *without* it for environment
-  switching to follow the app. GitHub sync is Prod-only; Dev/Test are fully
-  offline scratch environments.
+- DB location: two folders under `~/Library/Application Support/`, one per
+  flavor — `MarkdownPro/` (release app, Prod only) and `MarkdownPro-Dev/`
+  (dev app, Dev + Test). The flavor comes from the `MarkdownProFlavor`
+  Info.plist key (stamped at build time); an unbundled binary has no key and
+  counts as dev. Inside a folder the file names are fixed
+  (`markdownpro.sqlite` = prod, `markdownpro-dev.sqlite`,
+  `markdownpro-test.sqlite`), and the one-line `active-environment` pointer
+  file picks the environment (missing/invalid → the flavor's default).
+  `MARKDOWNPRO_DB` overrides everything (useful for testing against a scratch
+  DB) — which also means the MCP server must be registered *without* it for
+  environment switching to follow the app. GitHub sync is Prod-only (release
+  app); Dev/Test are fully offline scratch environments.
 - Export/import lives in `Core`: `Zip.swift` (hand-rolled store-only zip — no
   dependency, no shelling out to `/usr/bin/zip`), `ExportBundle.swift` (the
   `manifest.json` types, carrying no row ids), `ProjectExporter` /

@@ -10,9 +10,8 @@ import MarkdownProCore
 final class SessionStatusWatcher: ObservableObject {
     @Published private(set) var states: [UUID: SessionState] = [:]
 
-    static let directory = FileManager.default
-        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("MarkdownPro/sessions", isDirectory: true)
+    static let directory = AppFlavor.supportDirectory()
+        .appendingPathComponent("sessions", isDirectory: true)
 
     private var source: DispatchSourceFileSystemObject?
 

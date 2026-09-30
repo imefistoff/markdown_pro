@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 /// The three fixed databases the app can point at. Prod is the original
 /// database; Dev and Test are independent scratch boards that start empty.
@@ -6,51 +7,78 @@ public enum AppEnvironment: String, CaseIterable, Sendable {
     case prod, dev, test
 }
 
+public enum DatabaseError: Error, Equatable, CustomStringConvertible {
+    /// The file was migrated by a newer build. Opening it here could write rows
+    /// the newer schema forbids, so nothing is written at all.
+    case newerSchema(found: Int, supported: Int)
+
+    public var description: String {
+        switch self {
+        case let .newerSchema(found, supported):
+            "This database was written by a newer MarkdownPro (schema \(found); this build knows \(supported)). Update the app."
+        }
+    }
+}
+
 /// Opens the shared database and applies schema migrations.
 /// Both the app and the MCP server go through this type, so either
 /// one can safely be launched first.
 public enum Database {
     /// Resolution order: MARKDOWNPRO_DB env var, then the active-environment
-    /// pointer file, then Prod (~/Library/Application Support/MarkdownPro/markdownpro.sqlite).
+    /// pointer file, then the flavor's default environment.
     public static func defaultPath() -> String {
         resolvedPath(envOverride: ProcessInfo.processInfo.environment["MARKDOWNPRO_DB"],
-                     supportDir: nil)
+                     supportDir: nil,
+                     flavor: .current)
     }
 
     /// Testable core of `defaultPath()`: explicit override first, then the
-    /// pointer, then Prod. Injectable so tests use a scratch directory and
+    /// pointer, then the flavor's default. Injectable so tests use a scratch directory and
     /// a synthetic override without mutating the process environment.
-    static func resolvedPath(envOverride: String?, supportDir: URL?) -> String {
+    static func resolvedPath(envOverride: String?, supportDir: URL?, flavor: AppFlavor) -> String {
         if let override = envOverride, !override.isEmpty {
             return (override as NSString).expandingTildeInPath
         }
-        let env = activeEnvironment(supportDir: supportDir)
-        return supportDirectory(supportDir).appendingPathComponent(dbFileName(for: env)).path
+        let env = activeEnvironment(supportDir: supportDir, flavor: flavor)
+        return supportDirectory(supportDir, flavor: flavor).appendingPathComponent(dbFileName(for: env)).path
     }
 
     public static func open(path: String? = nil) throws -> SQLiteConnection {
         let resolved = path ?? defaultPath()
         let parent = (resolved as NSString).deletingLastPathComponent
         try? FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
+        try refuseNewerSchema(atPath: resolved)
         let connection = try SQLiteConnection(path: resolved)
         try migrate(connection)
         return connection
     }
 
+    /// Runs before `SQLiteConnection.init`, whose WAL pragma rewrites the header
+    /// of a rollback-journal file. A missing or unreadable file passes; `migrate`
+    /// repeats the check on the real connection.
+    private static func refuseNewerSchema(atPath path: String) throws {
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        var probe: OpaquePointer?
+        defer { sqlite3_close(probe) }
+        guard sqlite3_open_v2(path, &probe, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return }
+        var statement: OpaquePointer?
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_prepare_v2(probe, "PRAGMA user_version", -1, &statement, nil) == SQLITE_OK,
+              sqlite3_step(statement) == SQLITE_ROW else { return }
+        let found = Int(sqlite3_column_int64(statement, 0))
+        guard found <= schemaVersion else {
+            throw DatabaseError.newerSchema(found: found, supported: schemaVersion)
+        }
+    }
+
     static let pointerFileName = "active-environment"
 
-    /// `~/Library/Application Support/MarkdownPro`, or an injected override
-    /// so tests never touch the real directory. Creates it if needed.
-    static func supportDirectory(_ override: URL? = nil) -> URL {
-        let dir: URL
-        if let override {
-            dir = override
-        } else {
-            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            dir = support.appendingPathComponent("MarkdownPro", isDirectory: true)
-        }
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
+    /// The flavor's support directory, or an injected override so tests
+    /// never touch the real directory. Creates it if needed.
+    static func supportDirectory(_ override: URL?, flavor: AppFlavor) -> URL {
+        guard let override else { return AppFlavor.supportDirectory(for: flavor) }
+        try? FileManager.default.createDirectory(at: override, withIntermediateDirectories: true)
+        return override
     }
 
     /// The database file name for an environment. Prod keeps the original
@@ -64,22 +92,32 @@ public enum Database {
     }
 
     /// Reads the active-environment pointer. Missing, unreadable, empty,
-    /// or unrecognized content resolves to `.prod`.
-    public static func activeEnvironment(supportDir: URL? = nil) -> AppEnvironment {
-        let url = supportDirectory(supportDir).appendingPathComponent(pointerFileName)
-        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return .prod }
+    /// unrecognized, or not allowed for the flavor resolves to the flavor's default.
+    public static func activeEnvironment(supportDir: URL? = nil, flavor: AppFlavor = .current) -> AppEnvironment {
+        let url = supportDirectory(supportDir, flavor: flavor).appendingPathComponent(pointerFileName)
+        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return flavor.defaultEnvironment }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return AppEnvironment(rawValue: trimmed) ?? .prod
+        guard let env = AppEnvironment(rawValue: trimmed), flavor.environments.contains(env) else {
+            return flavor.defaultEnvironment
+        }
+        return env
     }
 
     /// Atomically writes the active-environment pointer.
     public static func setActiveEnvironment(_ env: AppEnvironment, supportDir: URL? = nil) throws {
-        let url = supportDirectory(supportDir).appendingPathComponent(pointerFileName)
+        let url = supportDirectory(supportDir, flavor: .current).appendingPathComponent(pointerFileName)
         try Data(env.rawValue.utf8).write(to: url, options: .atomic)
     }
 
+    /// The highest `user_version` this build's `migrate` writes. Bump it with
+    /// every new migration step.
+    public static let schemaVersion = 5
+
     static func migrate(_ db: SQLiteConnection) throws {
         let version = try db.query("PRAGMA user_version").first?.int("user_version") ?? 0
+        guard version <= Int64(schemaVersion) else {
+            throw DatabaseError.newerSchema(found: Int(version), supported: schemaVersion)
+        }
         if version < 1 {
             try db.transaction {
                 try db.execute("""

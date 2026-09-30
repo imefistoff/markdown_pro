@@ -80,15 +80,20 @@ final class Store: ObservableObject {
     @Published private(set) var syncTargetLabel: String?
 
     init() {
+        if AppFlavor.current == .dev, !ScratchRun.isActive {
+            for line in LegacyDataMove.run() { NSLog("MarkdownPro: %@", line) }
+        }
         do {
             let db = try Database.open()
             let repo = Repository(db: db)
             self.repo = repo
             lastDataVersion = db.dataVersion()
-            if activeEnvironment == .prod, try repo.listProjects(includeArchived: true).isEmpty {
+            if ScratchRun.isActive || activeEnvironment == .prod, try repo.listProjects(includeArchived: true).isEmpty {
                 try seedFirstRun(repo)
             }
             refresh()
+        } catch let error as DatabaseError {
+            errorMessage = error.description
         } catch {
             errorMessage = "Could not open database: \(error)"
         }
@@ -111,11 +116,10 @@ final class Store: ObservableObject {
         let projectId = try repo.createProject(name: "Getting Started", color: "#5E6AD2")
         try repo.createTask(projectId: projectId,
                             title: "Connect Claude Code via MCP",
-                            details: "Run the command from the README, then ask Claude to `list_projects`.",
+                            details: "Register the bundled server: `claude mcp add -s user markdownpro -- /Applications/MarkdownPro.app/Contents/MacOS/markdownpro-mcp` (see the README), then ask Claude to `list_projects`.",
                             status: .todo, priority: .high,
                             labels: ["setup"],
-                            subtasks: ["Build mcp-server with swift build",
-                                       "claude mcp add markdownpro",
+                            subtasks: ["Register the bundled markdownpro-mcp (see the README)",
                                        "Ask Claude to create a task"])
         try repo.createTask(projectId: projectId,
                             title: "Open a markdown folder in the reader",
@@ -182,7 +186,11 @@ final class Store: ObservableObject {
         } catch {
             // Roll the pointer back so the app and MCP stay on the working DB.
             try? Database.setActiveEnvironment(activeEnvironment)
-            errorMessage = "Could not open \(env.rawValue) database: \(error)"
+            if let databaseError = error as? DatabaseError {
+                errorMessage = databaseError.description
+            } else {
+                errorMessage = "Could not open \(env.rawValue) database: \(error)"
+            }
             return
         }
         // Commit the switch: drop sync, swap connections, rebuild state.
@@ -259,6 +267,7 @@ final class Store: ObservableObject {
     /// GitHub, and syncs. Returns nil on success or a user-facing error message.
     @discardableResult
     func connectGitHub(owner: String, repo: String, token: String) -> String? {
+        guard AppFlavor.current == .release else { return "Sync runs only in the release app." }
         guard let store = self.repo else { return "No database" }
         do {
             let deviceId = try store.syncState().deviceId
@@ -471,7 +480,8 @@ final class Store: ObservableObject {
                 errorMessage = "No launchable document for this task."
                 return
             }
-            let script = try LaunchScriptBuilder.script(task: task, document: document, settings: settings)
+            let script = try LaunchScriptBuilder.script(task: task, document: document, settings: settings,
+                                                      mcpServerPath: launchMCPServerPath)
             activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
                                                 projectId: task.projectId,
                                                 warpAvailable: WarpLauncher.isAvailable, task: task))
@@ -487,7 +497,8 @@ final class Store: ObservableObject {
         guard let repo else { return }
         do {
             let settings = try repo.projectLaunchSettings(task.projectId)
-            let script = try LaunchScriptBuilder.discussionScript(task: task, settings: settings)
+            let script = try LaunchScriptBuilder.discussionScript(task: task, settings: settings,
+                                                                mcpServerPath: launchMCPServerPath)
             activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
                                                 projectId: task.projectId,
                                                 warpAvailable: WarpLauncher.isAvailable,
@@ -503,7 +514,15 @@ final class Store: ObservableObject {
     func discussionScript(for request: LaunchRequest, roundTable: Bool) -> LaunchScript? {
         guard let task = request.task, let settings = request.settings else { return nil }
         return try? LaunchScriptBuilder.discussionScript(
-            task: task, settings: settings, sessionKind: roundTable ? .roundTable : .discuss)
+            task: task, settings: settings, sessionKind: roundTable ? .roundTable : .discuss,
+            mcpServerPath: launchMCPServerPath)
+    }
+
+    /// The dev app's own bundled server, so its launches reach the dev board.
+    /// Nil for release, whose sessions use the registered `markdownpro`.
+    private var launchMCPServerPath: String? {
+        guard AppFlavor.current == .dev else { return nil }
+        return Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/markdownpro-mcp").path
     }
 
     /// Run the composed script in a new tab, select it, and record the launch

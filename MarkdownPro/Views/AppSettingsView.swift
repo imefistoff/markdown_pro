@@ -13,7 +13,9 @@ struct AppSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Sync").font(.title2.bold())
-            if let target = store.syncTargetLabel {
+            if AppFlavor.current == .dev {
+                Text("Sync runs only in the release app.").foregroundStyle(.secondary)
+            } else if let target = store.syncTargetLabel {
                 HStack {
                     Text("Connected — \(target)").foregroundStyle(.secondary)
                     Spacer()
@@ -68,6 +70,9 @@ struct AppSettingsView: View {
             }
             Text("Makes the round-table skill available to Claude Code sessions.")
                 .font(.caption).foregroundStyle(.secondary)
+            Divider()
+            LabeledContent("Version", value: BuildInfo.label)
+                .accessibilityIdentifier("buildLabel")
             Spacer()
         }
         .padding(20).frame(width: 460, height: 560).textFieldStyle(.roundedBorder)

@@ -66,5 +66,11 @@ HOME="$sandbox" MARKDOWNPRO_SESSION="$session" "$hook"
 status=$?
 [ "$status" = "0" ] && pass "missing state exits 0" || fail "missing state exits 0" "0" "$status"
 
+# 8: MARKDOWNPRO_SUPPORT_DIR redirects the status file to that folder
+custom="${sandbox}/custom-support"
+HOME="$sandbox" MARKDOWNPRO_SUPPORT_DIR="$custom" MARKDOWNPRO_SESSION="$session" "$hook" idle
+actual="$(cut -d' ' -f1 < "${custom}/sessions/${session}.status" 2>/dev/null)"
+[ "$actual" = "idle" ] && pass "support dir override" || fail "support dir override" "idle" "$actual"
+
 printf '\n%s\n' "$([ "$failures" = "0" ] && echo 'all tests passed' || echo "$failures failing")"
 exit "$failures"
