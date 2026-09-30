@@ -30,16 +30,53 @@ targets:
     dependencies:
       - package: MarkdownProCore
       - package: SwiftTerm
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.markdownpro.app
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         SWIFT_VERSION: "5.0"
-        CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_IDENTITY: "-"
-        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         ENABLE_PREVIEWS: YES
         COMBINE_HIDPI_IMAGES: YES
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: 1
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.markdownpro.app.dev
+          MARKDOWNPRO_FLAVOR: dev
+        Release:
+          MARKDOWNPRO_FLAVOR: release
+    postBuildScripts:
+      - name: Embed MCP server
+        script: '"$SRCROOT/scripts/build-phase-embed-mcp.sh"'
+        outputFiles:
+          - "$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/markdownpro-mcp"
+        basedOnDependencyAnalysis: false
+      - name: Stamp version
+        script: '"$SRCROOT/scripts/build-phase-stamp.sh"'
+        basedOnDependencyAnalysis: false
+  MarkdownProUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - MarkdownProUITests
+    dependencies:
+      - target: MarkdownPro
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.markdownpro.app.uitests
+        TEST_TARGET_NAME: MarkdownPro
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+schemes:
+  MarkdownPro:
+    build:
+      targets:
+        MarkdownPro: all
+        MarkdownProUITests: all
+    test:
+      targets:
+        - MarkdownProUITests
