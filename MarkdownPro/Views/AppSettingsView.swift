@@ -68,6 +68,9 @@ struct AppSettingsView: View {
             }
             Text("Makes the round-table skill available to Claude Code sessions.")
                 .font(.caption).foregroundStyle(.secondary)
+            Divider()
+            LabeledContent("Version", value: BuildInfo.label)
+                .accessibilityIdentifier("buildLabel")
             Spacer()
         }
         .padding(20).frame(width: 460, height: 560).textFieldStyle(.roundedBorder)

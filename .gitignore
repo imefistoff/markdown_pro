@@ -72,3 +72,9 @@ fastlane/test_output
 
 .DS_Store
 .claude/worktrees/
+
+# Per-Mac signing identity (see Config/Signing.local.xcconfig.example).
+Config/Signing.local.xcconfig
+
+# xcodebuild -derivedDataPath build/… used by verification and release builds.
+build/

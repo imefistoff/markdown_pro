@@ -33,6 +33,14 @@ struct MarkdownProApp: App {
         }
         .commands {
             ExportImportCommands(store: store)
+            CommandGroup(replacing: .appInfo) {
+                Button("About MarkdownPro") {
+                    NSApplication.shared.orderFrontStandardAboutPanel(options: [
+                        .applicationVersion: BuildInfo.label,
+                        .version: "",
+                    ])
+                }
+            }
         }
         Settings {
             AppSettingsView()
