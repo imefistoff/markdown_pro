@@ -120,6 +120,31 @@ hours should leave enough behind for a cold session to resume.
   each open annotation, `resolve_annotation` each one, then resubmit. The
   resubmission opens the next round.
 
+## Screenshots in specs
+
+A section about UI that exists, or that has a design, opens with a picture of
+it, so the reader sees what the text is about without opening the app.
+
+1. **Get the picture.** The running app, the design (a Figma export), or an
+   image already on the task: `get_task` lists them under `images` with their
+   paths. For UI that doesn't exist yet, use the design or a mockup, and say in
+   the caption that it is one.
+2. **Point at the topic.** Crop to the part the section discusses, such as the
+   table header. When its place on the screen matters, keep the whole screen
+   and draw a box around the part. Draw it into the image file itself.
+3. **Save it next to the document**, in `<document name>-images/`, and commit it
+   with the document.
+4. **Embed it in its section** with a relative path and a caption that says what
+   to look at: `![Task header: the new button goes left of Done](my-spec-images/header.png)`.
+   Remote URLs don't render in the app.
+
+One picture per UI topic. Skip it when the section isn't about something
+visible. If you can't capture one, say so in that section. Check that no
+private data is in the shot before you commit it.
+
+To show an image on the task itself, use `attach_image`, then put the marker it
+returns, such as `[image 1]`, in `details`.
+
 ## Environment
 
 Two installs, each with its own folder. The release app and its bundled

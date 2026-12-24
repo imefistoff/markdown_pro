@@ -344,12 +344,27 @@ final class Store: ObservableObject {
 
     func createTask(projectId: Int64, title: String, details: String,
                     status: TaskStatus, priority: TaskPriority, dueDate: Date?,
-                    labels: [String] = []) {
+                    labels: [String] = [], images: [Data] = []) {
+        var taskId: Int64?
         perform {
-            try $0.createTask(projectId: projectId, title: title, details: details,
-                              status: status, priority: priority,
-                              dueDate: dueDate.map(DateCoding.encodeDay), labels: labels)
+            taskId = try $0.createTask(projectId: projectId, title: title, details: details,
+                                       status: status, priority: priority,
+                                       dueDate: dueDate.map(DateCoding.encodeDay), labels: labels)
         }
+        guard let taskId else { return }
+        for image in images { _ = addTaskImage(taskId: taskId, data: image) }
+    }
+
+    func taskImages(taskId: Int64) -> [TaskImage] {
+        guard let repo else { return [] }
+        return (try? repo.taskImages(taskId: taskId)) ?? []
+    }
+
+    /// Nil when the image couldn't be saved; `errorMessage` says why.
+    func addTaskImage(taskId: Int64, data: Data) -> TaskImage? {
+        var saved: TaskImage?
+        perform { saved = try $0.addTaskImage(taskId: taskId, data: data) }
+        return saved
     }
 
     func updateTask(id: Int64, changes: Repository.TaskChanges) {

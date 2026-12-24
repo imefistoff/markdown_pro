@@ -59,7 +59,7 @@ enum ToolCatalog {
              ]),
 
         tool("get_task",
-             "Get full detail for one task: description, subtasks, labels, activity log, linked documents.",
+             "Get full detail for one task: description, subtasks, labels, activity log, linked documents, images.",
              properties: [
                 "task_id": ["type": "integer", "description": "Task id"]
              ],
@@ -133,6 +133,17 @@ enum ToolCatalog {
              ],
              required: ["path"]),
 
+        tool("attach_image",
+             "Attach an image, such as a screenshot, to a task. The app shows it under the description, " +
+             "labelled with its number. This does not change the description: put the returned marker, " +
+             "e.g. [image 1], in details with update_task where the image belongs.",
+             properties: [
+                "task_id": ["type": "integer", "description": "Task to attach to"],
+                "path": ["type": "string", "description": "Absolute path to an image file. Preferred over data."],
+                "data": ["type": "string", "description": "Base64-encoded image, when there is no file"]
+             ],
+             required: ["task_id"]),
+
         tool("add_label",
              "Add a label to a task (label is created if it doesn't exist).",
              properties: [
@@ -148,7 +159,11 @@ enum ToolCatalog {
              "brief → spec → plan: use kind=brief for pre-spec exploration, kind=spec for a design, " +
              "or the default proposal otherwise. Plans are NOT reviewable — attach them with " +
              "attach_document(kind: \"plan\"), which flags the task ready_to_execute. " +
-             "Resubmitting the same file after addressing feedback starts a new round.",
+             "Resubmitting the same file after addressing feedback starts a new round. " +
+             "When a section is about UI (a header, a table, a row of buttons), show it: save a " +
+             "screenshot of the app or design next to the document, crop it or box the part under " +
+             "discussion, and embed it in that section with a relative path, ![Header](my-spec-images/header.png). " +
+             "The app renders local images, not remote URLs.",
              properties: [
                 "task_id": ["type": "integer", "description": "Task the document belongs to"],
                 "path": ["type": "string", "description": "Absolute path to the .md file (must exist)"],
