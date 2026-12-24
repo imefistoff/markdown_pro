@@ -134,6 +134,13 @@ writes markdown (try `docs/samples` in this repo). Supported:
 All renderer assets (marked 18, mermaid 11, highlight.js 11) are bundled
 in the app — the reader works fully offline.
 
+## The sea monster
+
+On a MacBook with a notch, an 8-bit sea monster shows what your Claude chats on
+this Mac are doing: one glowing spine per working chat, a green tick when one
+finishes, and a flashing message when one needs your answer or permission.
+Click it to open Claude. Turn it on or off in Settings.
+
 ## Data & storage
 
 - Database: `~/Library/Application Support/MarkdownPro/markdownpro.sqlite` for the release app, `~/Library/Application Support/MarkdownPro-Dev/` (`markdownpro-dev.sqlite`, `markdownpro-test.sqlite`) for the dev app (WAL mode; plain documented schema — inspect it with `sqlite3` anytime). The one-line `active-environment` pointer file in each folder selects the environment.

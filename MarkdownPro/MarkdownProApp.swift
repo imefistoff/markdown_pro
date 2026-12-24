@@ -35,6 +35,10 @@ struct MarkdownProApp: App {
 /// main actor, so the hook returns only once the sync has finished. With no
 /// sync target configured it is a no-op.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        PetController.shared.start()
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         SyncQuitHook.shared?()
         return .terminateNow

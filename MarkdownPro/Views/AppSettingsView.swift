@@ -3,6 +3,7 @@ import MarkdownProCore
 
 struct AppSettingsView: View {
     @EnvironmentObject var store: Store
+    @ObservedObject private var pet = PetController.shared
     @State private var owner = ""
     @State private var repo = "markdownpro-sync"
     @State private var token = ""
@@ -71,11 +72,17 @@ struct AppSettingsView: View {
             Text("Makes the round-table skill available to Claude Code sessions.")
                 .font(.caption).foregroundStyle(.secondary)
             Divider()
+            Toggle("Show the sea monster in the notch", isOn: $pet.isOn)
+                .accessibilityIdentifier("seaMonsterToggle")
+            Text(pet.isOn ? pet.problem ?? "It shows what your Claude chats on this Mac are doing."
+                          : "It shows what your Claude chats on this Mac are doing.")
+                .font(.caption).foregroundStyle(.secondary)
+            Divider()
             LabeledContent("Version", value: BuildInfo.label)
                 .accessibilityIdentifier("buildLabel")
             Spacer()
         }
-        .padding(20).frame(width: 460, height: 560).textFieldStyle(.roundedBorder)
+        .padding(20).frame(width: 460, height: 640).textFieldStyle(.roundedBorder)
         .onAppear {
             store.refreshAdoptable()
             skillState = SkillInstaller.state()
