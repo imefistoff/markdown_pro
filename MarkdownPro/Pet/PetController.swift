@@ -106,7 +106,7 @@ final class PetController: ObservableObject {
     /// Something outside changed: check the display and full screen, then redraw.
     private func refresh() {
         guard polling != nil else { return }
-        inFullScreen = PetPanel.notch().map { Self.menuBarIsHidden(on: $0.screen) } ?? false
+        inFullScreen = PetPanel.notch().map { Self.isFullScreen(on: $0.screen) } ?? false
         draw()
     }
 
@@ -176,18 +176,19 @@ final class PetController: ObservableObject {
         NSWorkspace.shared.openApplication(at: app, configuration: .init())
     }
 
-    /// The menu bar's own window is off screen while a full-screen app is showing.
-    private static func menuBarIsHidden(on screen: NSScreen) -> Bool {
+    /// In full screen the Dock puts a black backdrop just above the wallpaper.
+    /// The menu bar can't tell: its window stays listed there, only invisible.
+    private static func isFullScreen(on screen: NSScreen) -> Bool {
         guard let primary = NSScreen.screens.first,
               let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
         else { return false }
         let origin = CGPoint(x: screen.frame.minX, y: primary.frame.maxY - screen.frame.maxY)
-        return !windows.contains { window in
-            guard window[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.mainMenuWindow)),
-                  window[kCGWindowOwnerName as String] as? String == "Window Server",
+        return windows.contains { window in
+            guard window[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.desktopWindow)) + 1,
+                  window[kCGWindowOwnerName as String] as? String == "Dock",
                   let bounds = (window[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) })
             else { return false }
-            return bounds.origin == origin
+            return bounds == CGRect(origin: origin, size: screen.frame.size)
         }
     }
 }
