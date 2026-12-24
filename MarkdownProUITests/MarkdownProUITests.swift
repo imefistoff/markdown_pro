@@ -172,6 +172,40 @@ final class MarkdownProUITests: XCTestCase {
                       "the freely-typed tag should be on the task too")
     }
 
+    // §4 — Cmd+V of a copied image puts a marker at the cursor and shows the image.
+    // Uses the real clipboard, and puts its text back afterwards.
+    func testPastingAnImageIntoTheDescription() throws {
+        let clipboard = NSPasteboard.general
+        let previousText = clipboard.string(forType: .string)
+        defer {
+            clipboard.clearContents()
+            if let previousText { clipboard.setString(previousText, forType: .string) }
+        }
+
+        try selectProjectAndWaitForBoard("Getting Started")
+        let card = el("taskCard-Drag this card to Done")
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        card.click()
+
+        let editor = el("descriptionEditor")
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        editor.click()
+        editor.typeText("before after")
+        for _ in 0..<5 { editor.typeKey(.leftArrow, modifierFlags: []) }
+
+        let image = NSImage(size: NSSize(width: 40, height: 30), flipped: false) { rect in
+            NSColor.red.setFill()
+            rect.fill()
+            return true
+        }
+        clipboard.clearContents()
+        clipboard.writeObjects([image])
+        editor.typeKey("v", modifierFlags: .command)
+
+        XCTAssertTrue(el("taskImage-1").waitForExistence(timeout: 6), "the image should show under the description")
+        XCTAssertEqual(editor.value as? String, "before [image 1]after")
+    }
+
     // In-app appearance control is present in the toolbar.
     func testAppearanceControlPresent() {
         XCTAssertTrue(el("appearanceMenu").waitForExistence(timeout: 15),

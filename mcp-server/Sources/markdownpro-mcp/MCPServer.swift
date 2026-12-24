@@ -162,6 +162,9 @@ final class MCPServer {
                 }
                 return d
             }
+            dict["images"] = try repo.taskImages(taskId: id).map { image -> [String: Any] in
+                ["number": image.number, "marker": image.marker, "path": image.url.path]
+            }
             return jsonText(dict)
 
         case "create_task":
@@ -242,6 +245,28 @@ final class MCPServer {
             let id = try repo.attachDocument(taskId: taskId, projectId: projectId,
                                              path: path, title: string(args, "title"), kind: kind)
             return jsonText(["document_id": id, "message": "Document attached"])
+
+        case "attach_image":
+            let taskId = try requireInt(args, "task_id")
+            let bytes: Data
+            switch (string(args, "path"), string(args, "data")) {
+            case (let path?, nil):
+                let expanded = (path as NSString).expandingTildeInPath
+                guard let contents = FileManager.default.contents(atPath: expanded) else {
+                    throw ToolError.badArgument("cannot read file: \(expanded)")
+                }
+                bytes = contents
+            case (nil, let base64?):
+                guard let decoded = Data(base64Encoded: base64, options: .ignoreUnknownCharacters), !decoded.isEmpty else {
+                    throw ToolError.badArgument("data is not valid base64")
+                }
+                bytes = decoded
+            default:
+                throw ToolError.badArgument("provide either path or data")
+            }
+            let image = try repo.addTaskImage(taskId: taskId, data: bytes, actor: "claude")
+            return jsonText(["number": image.number, "marker": image.marker, "path": image.url.path,
+                             "message": "Attached. Put \(image.marker) in the task's details where the image belongs."])
 
         case "add_label":
             let id = try requireInt(args, "task_id")

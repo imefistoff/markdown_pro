@@ -81,8 +81,10 @@ public struct SQLRow {
 /// (the app uses it from the main actor; the MCP server is single-threaded).
 public final class SQLiteConnection {
     private var db: OpaquePointer?
+    public let path: String
 
     public init(path: String) throws {
+        self.path = path
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
         guard sqlite3_open_v2(path, &db, flags, nil) == SQLITE_OK else {
             let message = db.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown"
