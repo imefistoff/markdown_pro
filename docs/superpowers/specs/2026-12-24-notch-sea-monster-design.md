@@ -1,5 +1,9 @@
 # Sea Monster in the Notch — Design
 
+> **Removed on 2026-12-24.** Built and merged in pull request 2, then taken out at
+> Maxim's request in favor of Claude Status Bar. It could not see chats that run in
+> the cloud. Kept as a record.
+
 Task: #43. Mockups: [Notch pet ideas](https://claude.ai/artifact/XhTYX3VZqQuE5w9fKhXdC3), "Monster at sea".
 
 ## Goal
