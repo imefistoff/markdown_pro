@@ -20,10 +20,6 @@ states only.
   the target automatically. `MarkdownPro/Web/` is the bundled renderer
   (marked + mermaid + highlight.js); resources are flattened into
   `Contents/Resources/`, so file names must stay unique.
-- `MarkdownPro/Pet/` — the sea monster in the notch. `Core`'s `ChatStatus.swift`
-  turns `claude agents --json` into one scene (pure, tested); `PetController`
-  polls and animates it. On in release, off in dev. `MARKDOWNPRO_CLAUDE` points
-  it at a stand-in script for testing. It reads Claude's files, never writes.
 - `Core/` — local Swift package `MarkdownProCore`: models, SQLite wrapper
   (`import SQLite3`, no GRDB), `Repository` with all CRUD + activity
   logging. Shared by the app and the MCP server — schema or query changes
