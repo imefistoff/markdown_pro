@@ -69,7 +69,16 @@ clone builds. To sign with your team, copy
 builds signed ad-hoc are not: Xcode resolves `ENABLE_HARDENED_RUNTIME` to NO
 when previews are enabled and the identity is `-`.
 
-### Release
+### Release on this Mac
+
+```bash
+scripts/install-release.sh    # builds main → /Applications/MarkdownPro.app
+```
+
+It replaces the installed release, so there is only ever one. It quits the
+running app and opens the new one. The build is for this Mac only.
+
+### Release to share
 
 Run on the Mac that holds the paid account's Developer ID certificate.
 
