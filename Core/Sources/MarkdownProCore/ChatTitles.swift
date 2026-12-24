@@ -14,6 +14,7 @@ public final class ChatTitles {
 
     private let directory: URL
     private var files: [String: URL] = [:]
+    private var newestSeen = Date.distantPast
     private var titles: [String: (title: String?, at: Date)] = [:]
 
     public init(directory: URL) { self.directory = directory }
@@ -27,20 +28,19 @@ public final class ChatTitles {
         return result
     }
 
-    /// Newest first: a running chat's file was written recently.
+    /// Reads every file once, then only those changed since: a terminal session
+    /// has no file, and must not cost a full read of the folder each time.
     private func search(for id: String) -> Record? {
         let keys: [URLResourceKey] = [.contentModificationDateKey]
-        let found = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: keys)?
-            .compactMap { $0 as? URL }
-            .filter { $0.pathExtension == "json" && $0.lastPathComponent.hasPrefix("local_") }
-            .map { ($0, (try? $0.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? .distantPast) }
-            .sorted { $0.1 > $1.1 } ?? []
-        for (url, _) in found {
-            guard let record = read(url), record.cliSessionId == id else { continue }
-            files[id] = url
-            return record
+        let since = newestSeen
+        for case let url as URL in FileManager.default.enumerator(at: directory, includingPropertiesForKeys: keys) ?? .init()
+        where url.pathExtension == "json" && url.lastPathComponent.hasPrefix("local_") {
+            let changed = (try? url.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? .distantPast
+            guard changed >= since else { continue }
+            newestSeen = max(newestSeen, changed)
+            if let session = read(url)?.cliSessionId { files[session] = url }
         }
-        return nil
+        return files[id].flatMap(read).flatMap { $0.cliSessionId == id ? $0 : nil }
     }
 
     private func read(_ url: URL) -> Record? {
