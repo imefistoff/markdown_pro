@@ -73,6 +73,7 @@ struct ContentView: View {
     @StateObject private var docs = DocumentsModel()
     @State private var selection: SidebarItem? = .stats
     @AppStorage("appAppearance") private var appearanceRaw = AppAppearance.system.rawValue
+    @State private var isDropTargeted = false
 
     var body: some View {
         NavigationSplitView {
@@ -94,6 +95,24 @@ struct ContentView: View {
                 }
             }
         }
+        .dropDestination(for: URL.self) { urls, _ in
+            openDocuments(urls)
+        } isTargeted: { isDropTargeted = $0 }
+        .overlay(alignment: .bottom) {
+            if isDropTargeted {
+                SwiftUI.Label("Drop to add to Documents", systemImage: "doc.badge.plus")
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(Color.accentColor))
+                    .padding(.bottom, 16)
+                    .allowsHitTesting(false)
+            }
+        }
+        .environment(\.openDocuments) { openDocuments($0) }
+        // Files opened from Finder go to a window that's already open.
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+        .onOpenURL { openDocuments([$0]) }
         .preferredColorScheme(AppAppearance(rawValue: appearanceRaw)?.colorScheme)
         .overlay(alignment: .bottom) {
             if let toast = store.toast {
@@ -154,6 +173,28 @@ struct ContentView: View {
             // Each environment numbers its projects from 1, so the old
             // selection may name an unrelated project.
             selection = .stats
+        }
+    }
+
+    /// Lists files from Finder under Documents and shows the last one.
+    @discardableResult
+    private func openDocuments(_ urls: [URL]) -> Bool {
+        let result = docs.add(urls)
+        if let path = result.show { selection = .document(path) }
+        if !result.handled { store.toast = "Only Markdown files and folders can be added" }
+        return result.handled
+    }
+}
+
+extension EnvironmentValues {
+    /// Lists dropped files under Documents, for views that take drops themselves.
+    @Entry var openDocuments: @MainActor ([URL]) -> Void = { _ in }
+}
+
+extension NSItemProvider {
+    func loadFileURL() async -> URL? {
+        await withCheckedContinuation { continuation in
+            _ = loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
         }
     }
 }
@@ -300,6 +341,16 @@ struct SidebarView: View {
         store.deleteProject(id: project.id)
     }
 
+    private func chooseDocuments() {
+        if let path = docs.chooseItems() { selection = .document(path) }
+    }
+
+    /// Takes the file off the list; the file itself stays on disk.
+    private func removeDocument(_ path: String) {
+        if case .document(path) = selection { selection = .stats }
+        docs.removeFile(path)
+    }
+
     /// The document navigator, inlined into the sidebar. Folders disclose their
     /// markdown files; selecting a file renders it in the detail pane.
     @ViewBuilder
@@ -307,9 +358,9 @@ struct SidebarView: View {
         Section {
             if docs.tree.isEmpty {
                 Button {
-                    docs.addFolder()
+                    chooseDocuments()
                 } label: {
-                    SwiftUI.Label("Add Folder…", systemImage: "folder.badge.plus")
+                    SwiftUI.Label("Add Files or Folders…", systemImage: "folder.badge.plus")
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
@@ -327,6 +378,14 @@ struct SidebarView: View {
                     } else {
                         SwiftUI.Label(node.name, systemImage: "doc.text")
                             .tag(SidebarItem.document(node.url.path))
+                            .contextMenu {
+                                Button("Show in Finder") {
+                                    NSWorkspace.shared.activateFileViewerSelecting([node.url])
+                                }
+                                if docs.list.files.contains(node.url.path) {
+                                    Button("Remove from Documents") { removeDocument(node.url.path) }
+                                }
+                            }
                     }
                 }
             }
@@ -335,13 +394,13 @@ struct SidebarView: View {
                 Text("Documents")
                 Spacer()
                 Button {
-                    docs.addFolder()
+                    chooseDocuments()
                 } label: {
                     Image(systemName: "plus")
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
-                .help("Add Folder")
+                .help("Add Files or Folders")
             }
         }
     }

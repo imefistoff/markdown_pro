@@ -1,6 +1,12 @@
 import SwiftUI
 import WebKit
 
+/// WKWebView accepts file drags itself and would navigate to the dropped file.
+/// Not registering lets the drag reach the window's own drop handler.
+final class NonDropWebView: WKWebView {
+    override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
+}
+
 /// Renders markdown via the bundled renderer.html (marked + highlight.js
 /// + mermaid, all local — no network). Content is passed in with
 /// evaluateJavaScript after the page loads.
@@ -15,7 +21,7 @@ struct MarkdownWebView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
-        let webView = WKWebView(frame: .zero, configuration: configuration)
+        let webView = NonDropWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.setValue(false, forKey: "drawsBackground") // let SwiftUI background through
         context.coordinator.webView = webView
