@@ -36,8 +36,11 @@ states only.
 # displayed "MarkdownPro Dev"; Release = the release flavor.
 xcodebuild -project MarkdownPro.xcodeproj -scheme MarkdownPro -configuration Debug build
 
-# Install the dev app at ~/Applications/MarkdownPro Dev.app; release: scripts/release.sh
+# Install the dev app at ~/Applications/MarkdownPro Dev.app; release to share: scripts/release.sh
 scripts/install-dev.sh
+
+# Install main as the one release app on this Mac. Never leave a second release copy.
+scripts/install-release.sh
 
 # MCP server — ships inside the app (Contents/MacOS/markdownpro-mcp).
 # A bare swift build of mcp-server gives a dev server (no flavor key).
