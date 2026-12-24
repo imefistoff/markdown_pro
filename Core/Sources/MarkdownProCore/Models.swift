@@ -65,7 +65,7 @@ public enum DocumentKind: String, CaseIterable, Codable, Sendable {
     /// via attach_document (only via submit_for_review).
     ///
     /// `plan` is deliberately absent: the spec review is the gate, and a plan
-    /// is launchable the moment it exists (#53). Excluding it here is what
+    /// is ready to execute the moment it exists (#53). Excluding it here is what
     /// makes `submit_for_review` reject it, `attach_document` accept it, and
     /// `applyVerdict` refuse it — three behaviours from one flag.
     public var isReviewable: Bool {
@@ -284,16 +284,12 @@ public struct TaskItem: Identifiable, Hashable, Sendable {
     public var subtaskDoneCount: Int
     public var documentCount: Int
     public var attention: TaskAttention?
-    /// Kind of the document a Launch would run: the newest plan whatever its
-    /// state, else the newest approved brief or spec. Gates the Launch button.
-    public var launchKind: DocumentKind?
 
     public init(id: Int64, projectId: Int64, title: String, details: String,
                 status: TaskStatus, priority: TaskPriority, dueDate: Date?,
                 sortOrder: Double, createdAt: Date, updatedAt: Date,
                 labels: [Label] = [], subtaskCount: Int = 0, subtaskDoneCount: Int = 0,
-                documentCount: Int = 0, attention: TaskAttention? = nil,
-                launchKind: DocumentKind? = nil) {
+                documentCount: Int = 0, attention: TaskAttention? = nil) {
         self.id = id
         self.projectId = projectId
         self.title = title
@@ -309,7 +305,6 @@ public struct TaskItem: Identifiable, Hashable, Sendable {
         self.subtaskDoneCount = subtaskDoneCount
         self.documentCount = documentCount
         self.attention = attention
-        self.launchKind = launchKind
     }
 
     public var isOverdue: Bool {

@@ -11,7 +11,7 @@ enum SkillInstaller {
 
     /// `~/.claude/skills` — created on install if absent. The app is not
     /// sandboxed (no entitlements file, no ENABLE_APP_SANDBOX), so it may write
-    /// here; WarpLauncher already writes into ~/.warp the same way.
+    /// here.
     static var defaultRoot: URL {
         URL(fileURLWithPath: NSHomeDirectory())
             .appendingPathComponent(".claude/skills", isDirectory: true)

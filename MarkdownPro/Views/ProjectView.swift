@@ -268,7 +268,6 @@ struct TaskCardView: View {
                               icon: attention.iconName,
                               color: attention.color)
             }
-            LaunchButton(task: task)
             if !task.labels.isEmpty {
                 HStack(spacing: 4) {
                     ForEach(task.labels.prefix(3)) { label in
@@ -314,9 +313,7 @@ struct TaskCardView: View {
         .contentShape(RoundedRectangle(cornerRadius: 8))
         .accessibilityIdentifier("taskCard-\(task.title)")
         .contextMenu {
-            StartSessionButton(task: task)
             if task.attention == .executing {
-                Divider()
                 Button("Cancel execution") { store.cancelExecution(taskId: task.id) }
             }
         }

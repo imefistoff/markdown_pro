@@ -13,9 +13,6 @@ final class Store: ObservableObject {
     @Published var errorMessage: String?
     /// Set when another view asks the reader to open a file.
     @Published var pendingReaderURL: URL?
-    /// Set when a session is opened from the model — a task launch — and the
-    /// sidebar should move to it. Same shape as `pendingReaderURL`.
-    @Published var pendingSessionSelection: UUID?
     /// Which modal the app is showing, if any. Set by the File menu and the
     /// sidebar context menu; consumed by ContentView.
     @Published var activeSheet: ActiveSheet?
@@ -25,45 +22,26 @@ final class Store: ObservableObject {
     @Published var manualReviewDocument: Repository.ReviewQueueItem?
     /// One-shot in-app notification ("Proposal ready: …").
     @Published var toast: String?
-    /// Project ids that have a repo path set — gates the Launch button's enabled state.
-    @Published private(set) var launchableProjects: Set<Int64> = []
     /// Which of the three fixed databases (Prod/Dev/Test) is active.
     /// Shared with the MCP server via the active-environment pointer file.
     @Published private(set) var activeEnvironment: AppEnvironment = Database.activeEnvironment()
 
     /// Review-doc ids seen by the last refresh; nil until the first load
-    /// so launch never toasts.
+    /// so startup never toasts.
     private var knownReviewDocIds: Set<Int64>?
 
     enum ActiveSheet: Identifiable {
         case export(preselected: Set<Int64>)
         case importBundle(ImportPreview, URL)
         case projectSettings(Int64)
-        case launch(LaunchRequest)
 
         var id: String {
             switch self {
             case .export: return "export"
             case .importBundle(_, let url): return "import:\(url.path)"
             case .projectSettings(let id): return "settings:\(id)"
-            case .launch(let req): return "launch:\(req.script.taskId)"
             }
         }
-    }
-
-    struct LaunchRequest {
-        let script: LaunchScript
-        let taskTitle: String
-        let projectId: Int64
-        let warpAvailable: Bool
-        /// The task being launched against. Lets the confirm sheet warn when
-        /// the task is already `.executing` (#53), and — for a document-free
-        /// launch — recompose the script when the round-table checkbox is
-        /// toggled.
-        var task: TaskItem?
-        /// Present for document-free launches, so the sheet can recompose the
-        /// script when the round-table checkbox is toggled.
-        var settings: ProjectLaunchSettings?
     }
 
     private(set) var repo: Repository?
@@ -157,7 +135,6 @@ final class Store: ObservableObject {
             }
             knownReviewDocIds = Set(queue.map(\.id))
             reviewQueue = queue
-            launchableProjects = (try? repo.projectIdsWithRepoPath()) ?? []
         } catch {
             errorMessage = "\(error)"
         }
@@ -460,111 +437,21 @@ final class Store: ObservableObject {
         perform { try $0.applyVerdict(verdict, documentId: documentId, actor: "user") }
     }
 
-    // MARK: - Launch
+    // MARK: - Project settings
 
-    func projectLaunchSettings(_ projectId: Int64) -> ProjectLaunchSettings? {
+    func repoPath(projectId: Int64) -> String? {
         guard let repo else { return nil }
-        return try? repo.projectLaunchSettings(projectId)
+        return (try? repo.repoPath(projectId: projectId)) ?? nil
     }
 
-    func saveProjectLaunchSettings(_ settings: ProjectLaunchSettings) {
-        perform { try $0.setProjectLaunchSettings(settings) }
+    func setRepoPath(_ path: String?, projectId: Int64) {
+        perform { try $0.setRepoPath(path, projectId: projectId) }
     }
 
-    /// Compose the script for a ready-to-execute task and present the confirm sheet.
-    func beginLaunch(task: TaskItem) {
-        guard let repo else { return }
-        do {
-            let settings = try repo.projectLaunchSettings(task.projectId)
-            guard let document = try repo.latestLaunchableDocument(taskId: task.id) else {
-                errorMessage = "No launchable document for this task."
-                return
-            }
-            let script = try LaunchScriptBuilder.script(task: task, document: document, settings: settings,
-                                                      mcpServerPath: launchMCPServerPath)
-            activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
-                                                projectId: task.projectId,
-                                                warpAvailable: WarpLauncher.isAvailable, task: task))
-        } catch {
-            errorMessage = "\(error)"
-        }
-    }
+    // MARK: - Attention
 
-    /// Compose a document-free session on the task itself — available for any
-    /// task, whatever its status or attention. Plan mode, so it opens as a
-    /// conversation rather than an execution.
-    func beginDiscussion(task: TaskItem) {
-        guard let repo else { return }
-        do {
-            let settings = try repo.projectLaunchSettings(task.projectId)
-            let script = try LaunchScriptBuilder.discussionScript(task: task, settings: settings,
-                                                                mcpServerPath: launchMCPServerPath)
-            activeSheet = .launch(LaunchRequest(script: script, taskTitle: task.title,
-                                                projectId: task.projectId,
-                                                warpAvailable: WarpLauncher.isAvailable,
-                                                task: task, settings: settings))
-        } catch {
-            errorMessage = "\(error)"
-        }
-    }
-
-    /// The session script for the other session kind, so the confirm sheet can
-    /// show what will actually run. A query — it presents nothing and stores
-    /// nothing. Nil when the request carries no task (a document launch).
-    func discussionScript(for request: LaunchRequest, roundTable: Bool) -> LaunchScript? {
-        guard let task = request.task, let settings = request.settings else { return nil }
-        return try? LaunchScriptBuilder.discussionScript(
-            task: task, settings: settings, sessionKind: roundTable ? .roundTable : .discuss,
-            mcpServerPath: launchMCPServerPath)
-    }
-
-    /// The dev app's own bundled server, so its launches reach the dev board.
-    /// Nil for release, whose sessions use the registered `markdownpro`.
-    private var launchMCPServerPath: String? {
-        guard AppFlavor.current == .dev else { return nil }
-        return Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/markdownpro-mcp").path
-    }
-
-    /// Run the composed script in a new tab, select it, and record the launch
-    /// (attention → executing). `script` is what the confirm sheet shows, which
-    /// differs from `request.script` once the round-table checkbox is toggled.
-    func confirmLaunch(_ request: LaunchRequest, script: LaunchScript, in registry: SessionRegistry) {
-        guard let repo else { return }
-        do {
-            let session = try registry.open(script: script,
-                                            title: request.taskTitle,
-                                            projectId: request.projectId)
-            try repo.recordLaunch(taskId: script.taskId, purpose: script.purpose)
-            activeSheet = nil
-            // Launching is the moment the tab matters most; leaving the user on
-            // the board hides the thing they just started.
-            pendingSessionSelection = session.id
-            refresh()
-        } catch {
-            errorMessage = "Launch failed: \(error)"
-        }
-    }
-
-    /// The escape hatch: a session that must outlive the app, since in-app
-    /// sessions die with it.
-    func launchInWarp(_ script: LaunchScript) {
-        guard let repo else { return }
-        do {
-            try WarpLauncher().launch(script)
-            try repo.recordLaunch(taskId: script.taskId, purpose: script.purpose)
-            activeSheet = nil
-            refresh()
-        } catch {
-            errorMessage = "Launch failed: \(error)"
-        }
-    }
-
-    func clearAttention(taskId: Int64) {
-        perform { try $0.setAttention(taskId: taskId, attention: nil, actor: "user") }
-    }
-
-    /// Recover a task stuck in `executing` (its Claude session died): clear the
-    /// flag back to `ready_to_execute` so it can be launched again manually.
+    /// Recover a task stuck in `executing` (the agent working on it stopped
+    /// without clearing the flag): put it back to `ready_to_execute`.
     func cancelExecution(taskId: Int64) {
         perform { try $0.setAttention(taskId: taskId, attention: .readyToExecute, actor: "user") }
     }

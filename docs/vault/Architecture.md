@@ -31,7 +31,6 @@ MarkdownPro.app ──polls PRAGMA data_version (1.5 s)──► markdownpro.sql
 - **`Repository.swift`** — all CRUD + activity logging. Every meaningful mutation routes here so `actor` attribution stays correct.
 - **Export/import** — `Zip.swift` (hand-rolled store-only zip, no shelling out to `/usr/bin/zip`), `ExportBundle.swift` (`manifest.json` types, carry no row ids), `ProjectExporter` / `ProjectImporter`. Bundles are `.mdproz`. Import is **additive**: a name collision becomes `<name> (imported)`, never a merge. `Repository.insertImportedProject` bypasses the auto-timestamp/auto-log path so restored history stays intact.
 - **Sync** — `SyncEngine`, `SyncTransport`, `GitHubTransport`, `GitHubAPI`, `SyncClock`, `SyncModels`, `SyncState`, `SyncReplayer`. See [[Sync]].
-- **Launch** — `Launch.swift`, `LaunchScriptBuilder.swift` (app-launch helper wiring; app side is `MarkdownPro/Launch/WarpLauncher.swift`).
 
 ## Storage rules & sharp edges
 - **Dates are TEXT columns**: ISO-8601 with fractional seconds for timestamps, plain `yyyy-MM-dd` for due dates (`DateCoding`).
