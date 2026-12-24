@@ -207,25 +207,14 @@ public final class Repository {
                  labels: [], subtaskCount: Int(r.int("subtask_count")),
                  subtaskDoneCount: Int(r.int("subtask_done_count")),
                  documentCount: Int(r.int("document_count")),
-                 attention: r.stringOrNil("attention").flatMap(TaskAttention.init(rawValue:)),
-                 launchKind: r.stringOrNil("launch_kind").flatMap(DocumentKind.init(rawValue:)))
+                 attention: r.stringOrNil("attention").flatMap(TaskAttention.init(rawValue:)))
     }
-
-    /// A document is launchable when it is a plan (any state — the spec review
-    /// was the gate) or an approved brief/spec. Used verbatim by both
-    /// `taskSelect`'s launch_kind and `latestLaunchableDocument`; a test
-    /// asserts they agree.
-    static let launchablePredicate =
-        "(kind = 'plan' OR (kind IN ('brief','spec') AND state = 'approved'))"
 
     private static let taskSelect = """
         SELECT t.*,
                (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id) AS subtask_count,
                (SELECT COUNT(*) FROM subtasks s WHERE s.task_id = t.id AND s.done = 1) AS subtask_done_count,
-               (SELECT COUNT(*) FROM documents d WHERE d.task_id = t.id) AS document_count,
-               (SELECT d.kind FROM documents d
-                  WHERE d.task_id = t.id AND \(launchablePredicate)
-                  ORDER BY COALESCE(d.updated_at, d.created_at) DESC, d.id DESC LIMIT 1) AS launch_kind
+               (SELECT COUNT(*) FROM documents d WHERE d.task_id = t.id) AS document_count
         FROM tasks t
         """
 
@@ -996,114 +985,22 @@ public final class Repository {
         }
     }
 
-    // MARK: - Launch
+    // MARK: - Repo path
 
-    public func projectLaunchSettings(_ projectId: Int64) throws -> ProjectLaunchSettings {
-        guard let row = try db.query("""
-            SELECT id, name, repo_path, permission_preset, use_worktree
-            FROM projects WHERE id = ?
-            """, [.integer(projectId)]).first else {
+    /// The project's folder on this Mac, or nil when unset. The session briefing
+    /// hook reads the same column to match a working directory to a project.
+    public func repoPath(projectId: Int64) throws -> String? {
+        guard let row = try db.query("SELECT repo_path FROM projects WHERE id = ?",
+                                     [.integer(projectId)]).first else {
             throw RepositoryError.notFound("project \(projectId)")
         }
-        var briefPrompt = LaunchTemplates.defaultBriefPrompt
-        var specPrompt = LaunchTemplates.defaultSpecPrompt
-        var planPrompt = LaunchTemplates.defaultPlanPrompt
-        var discussPrompt = LaunchTemplates.defaultDiscussPrompt
-        var roundTablePrompt = LaunchTemplates.defaultRoundTablePrompt
-        for t in try db.query("SELECT doc_kind, command FROM launch_templates WHERE project_id = ?",
-                              [.integer(projectId)]) {
-            switch t.string("doc_kind") {
-            case "brief": briefPrompt = t.string("command")
-            case "spec": specPrompt = t.string("command")
-            case "plan": planPrompt = t.string("command")
-            case Self.discussTemplateKey: discussPrompt = t.string("command")
-            case Self.roundTableTemplateKey: roundTablePrompt = t.string("command")
-            default: break
-            }
-        }
-        return ProjectLaunchSettings(
-            projectId: projectId,
-            projectName: row.string("name"),
-            repoPath: row.stringOrNil("repo_path").flatMap { $0.isEmpty ? nil : $0 },
-            permissionPreset: PermissionPreset(rawValue: row.string("permission_preset")) ?? .acceptEdits,
-            useWorktree: row.bool("use_worktree"),
-            briefPrompt: briefPrompt,
-            specPrompt: specPrompt,
-            planPrompt: planPrompt,
-            discussPrompt: discussPrompt,
-            roundTablePrompt: roundTablePrompt)
+        return row.stringOrNil("repo_path").flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// `launch_templates.doc_kind` for the document-free discussion prompt.
-    /// Not a `DocumentKind` — the column is plain TEXT and a discussion has no
-    /// document, so it gets its own key rather than a fake document kind.
-    static let discussTemplateKey = "discuss"
-
-    /// `launch_templates.doc_kind` for the round-table session prompt. Like
-    /// `discussTemplateKey`, not a `DocumentKind` — the session has no document.
-    static let roundTableTemplateKey = "round_table"
-
-    public func setProjectLaunchSettings(_ s: ProjectLaunchSettings) throws {
-        try db.transaction {
-            try db.execute("""
-                UPDATE projects SET repo_path = ?, permission_preset = ?, use_worktree = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                [s.repoPath.map { .text($0) } ?? .null, .text(s.permissionPreset.rawValue),
-                 .integer(s.useWorktree ? 1 : 0), .text(now()), .integer(s.projectId)])
-            try upsertLaunchTemplate(projectId: s.projectId, key: DocumentKind.brief.rawValue,
-                                     prompt: s.briefPrompt, default: LaunchTemplates.defaultBriefPrompt)
-            try upsertLaunchTemplate(projectId: s.projectId, key: DocumentKind.spec.rawValue,
-                                     prompt: s.specPrompt, default: LaunchTemplates.defaultSpecPrompt)
-            try upsertLaunchTemplate(projectId: s.projectId, key: DocumentKind.plan.rawValue,
-                                     prompt: s.planPrompt, default: LaunchTemplates.defaultPlanPrompt)
-            try upsertLaunchTemplate(projectId: s.projectId, key: Self.discussTemplateKey,
-                                     prompt: s.discussPrompt, default: LaunchTemplates.defaultDiscussPrompt)
-            try upsertLaunchTemplate(projectId: s.projectId, key: Self.roundTableTemplateKey,
-                                     prompt: s.roundTablePrompt,
-                                     default: LaunchTemplates.defaultRoundTablePrompt)
-        }
-    }
-
-    /// A row exists only when a template differs from its built-in default;
-    /// resetting to the default removes the row.
-    private func upsertLaunchTemplate(projectId: Int64, key: String,
-                                      prompt: String, default def: String) throws {
-        if prompt == def {
-            try db.execute("DELETE FROM launch_templates WHERE project_id = ? AND doc_kind = ?",
-                           [.integer(projectId), .text(key)])
-        } else {
-            try db.execute("""
-                INSERT INTO launch_templates (project_id, doc_kind, command) VALUES (?, ?, ?)
-                ON CONFLICT(project_id, doc_kind) DO UPDATE SET command = excluded.command
-                """, [.integer(projectId), .text(key), .text(prompt)])
-        }
-    }
-
-    public func projectIdsWithRepoPath() throws -> Set<Int64> {
-        Set(try db.query("SELECT id FROM projects WHERE repo_path IS NOT NULL AND repo_path != ''")
-            .map { $0.int("id") })
-    }
-
-    /// The document a Launch would run: the newest plan (any state), else the
-    /// newest approved brief or spec. Renamed from `latestApprovedDocument` —
-    /// plans are never approved, so the old name would be a lie.
-    public func latestLaunchableDocument(taskId: Int64) throws -> LinkedDocument? {
-        try db.query("""
-            SELECT * FROM documents
-            WHERE task_id = ? AND \(Self.launchablePredicate)
-            ORDER BY COALESCE(updated_at, created_at) DESC, id DESC LIMIT 1
-            """, [.integer(taskId)]).first.map(linkedDocument(from:))
-    }
-
-    /// Records that a Claude Code session was launched: attention → executing,
-    /// plus an activity row. `TaskAttention.executing` finally gains a writer.
-    public func recordLaunch(taskId: Int64, purpose: LaunchPurpose, actor: String = "user") throws {
-        try db.transaction {
-            try setAttentionColumn(taskId: taskId, TaskAttention.executing.rawValue)
-            try logActivity(taskId: taskId, actor: actor, kind: "launch",
-                            message: "launched a Claude Code \(purpose.displayName) session")
-        }
+    /// Machine-local, so it is not recorded for sync.
+    public func setRepoPath(_ path: String?, projectId: Int64) throws {
+        try db.execute("UPDATE projects SET repo_path = ?, updated_at = ? WHERE id = ?",
+                       [path.map { .text($0) } ?? .null, .text(now()), .integer(projectId)])
     }
 
     // MARK: - Import

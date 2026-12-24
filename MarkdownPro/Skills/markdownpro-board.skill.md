@@ -23,8 +23,8 @@ Each flag has one owner and one clearing condition.
 |---|---|---|
 | `needs_review` | via `submit_for_review` only, never by hand | never — the user's verdict clears it |
 | `changes_requested` | never — the user's verdict sets it | by resubmitting the next round |
-| `ready_to_execute` | when a launchable document lands | when work starts, or when the task ends |
-| `executing` | at launch | **at the end of your session — always** |
+| `ready_to_execute` | when a plan or an approved document lands | when work starts, or when the task ends |
+| `executing` | when you start work | **at the end of your session — always** |
 
 `executing` is the dangerous one. A session that ends without clearing it
 leaves a task nothing can recover except the user's hands or

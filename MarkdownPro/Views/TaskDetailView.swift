@@ -87,11 +87,8 @@ struct TaskDetailView: View {
                         Spacer()
                     }
 
-                    // Actions: attention chip + optional Clear, right-aligned session
-                    // controls. Always rendered — Start session needs no approved
-                    // document, so it can't hide behind an attention flag.
-                    HStack(spacing: 12) {
-                        if let attention = detail.task.attention {
+                    if let attention = detail.task.attention {
+                        HStack(spacing: 12) {
                             AttentionChip(text: attention.displayName,
                                           icon: attention.iconName,
                                           color: attention.color)
@@ -101,14 +98,10 @@ struct TaskDetailView: View {
                                     reload()
                                 }
                                 .controlSize(.small)
-                                .help("Stop tracking this session and make the task launchable again")
+                                .help("Put the task back to Ready to execute if the agent working on it stopped")
                             }
+                            Spacer()
                         }
-                        Spacer()
-                        // Both present a sheet, and this view *is* a sheet, so
-                        // they have to close it first (see presentSheet).
-                        StartSessionButton(task: detail.task, closeEnclosingSheet: dismiss)
-                        LaunchButton(task: detail.task, closeEnclosingSheet: dismiss)
                     }
 
                     // Tags — same picker as the new-task sheet, writing through.

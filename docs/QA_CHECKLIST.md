@@ -147,68 +147,33 @@ Task 4 of the review-center plan for the JSON-RPC lines).
       exports and imports without error — review state is **not** carried by the
       bundle, so the imported copy comes back clean.
 
-## §10 Launch (Claude Code from Review)
+## §10 Review pipeline and project settings
 
-Setup: scratch DB (`MARKDOWNPRO_DB=/tmp/qa-launch.sqlite`), one project. Right-click
-the project → **Project Settings…** → set the repo path to a real git repo.
+Setup: scratch DB (`MARKDOWNPRO_DB=/tmp/qa-pipeline.sqlite`), one project.
 
-- [ ] With no repo path, an approved spec/plan shows a **Set repo path…** button
-      that opens Project Settings; setting a path turns it into a green **Launch**.
-- [ ] Submitting `kind=spec` via `submit_for_review` puts the doc in Review; the
-      queue row and document render as before.
-- [ ] Approving the spec arms **Launch** on the card and in task detail; approving
-      a plain `proposal` arms **no** Launch button.
-- [ ] Launch opens a sheet showing the exact script: `cd '<repo>'`, a quoted
-      `<<'MDPRO_PROMPT_EOF'` heredoc carrying the prompt, and the `exec claude` line.
-- [ ] A spec launch has **no** `-w` and `--permission-mode plan`; a plan launch with
-      the worktree toggle on has `-w 'task-N-…'` and the project's preset.
-- [ ] With an unsafe preset (auto/dontAsk/bypassPermissions) on a plan launch, the
-      sheet shows a red warning band and Return does **not** trigger Run.
-- [ ] **Copy** puts the script on the clipboard; pasting into a terminal and running
-      it starts the session.
-- [ ] **Run** opens a new Warp window in the repo dir running `claude`; the task chip
-      flips to **Executing** and the activity log shows a `launch` entry (You).
-- [ ] With Warp not installed, Run is replaced by "Warp not found — copy and run
-      manually" and Copy still works.
-- [ ] **Start session** (task detail, and the card's right-click menu) works on
-      *any* task — backlog, no document, no approval. The sheet is headed
-      "Start a session on this task", the script carries the task's title and
-      description, and the command is always `--permission-mode plan`.
-- [ ] Starting a session (or Launch) **from the task-detail sheet** closes the
-      detail first and then shows the launch sheet — the window must never end
-      up blocked with no sheet visible.
-- [ ] Project Settings → **Session prompt** edits the discussion template and
-      Reset restores the default.
-- [ ] If the approved document is deleted from disk, the sheet still opens but Run is
-      disabled with a "no longer exists" note.
-- [ ] A task stuck **Executing** (session killed) can be cleared via the **Clear**
-      button next to the chip in task detail.
-- [ ] Editing a project template then **Reset to default** restores the built-in
-      prompt and removes the override (relaunch shows the default in the sheet).
+- [ ] Clicking a project in the sidebar opens its board, and the row shows the
+      project's progress as a percentage once it has tasks.
+- [ ] Nothing in the app starts a session: no Launch, Start session or terminal
+      on the card, in its right-click menu, in task detail or in the sidebar.
+- [ ] Right-click the project → **Project Settings…** sets and clears the repo
+      path, and the value is still there when the sheet is reopened.
+- [ ] Submitting `kind=spec` or `kind=brief` via `submit_for_review` puts the doc
+      in Review; approving it shows **Ready to execute** on the task.
 - [ ] Claude **attaches** a plan (`attach_document(kind: "plan")`); it does NOT
-      appear in the Review queue, the task shows **Ready to execute**, and
-      Launch is armed.
-- [ ] Clearing the attention chip via `set_attention(task_id, attention: omitted)`
-      on that task leaves Launch armed — a plan you walked away from must stay
-      runnable.
+      appear in the Review queue and the task shows **Ready to execute**.
 - [ ] `submit_for_review(kind: "plan")` is rejected with a message pointing at
       attach_document.
+- [ ] A task marked **Executing** via `set_attention` offers **Cancel execution**
+      in task detail and on the card's right-click menu; it goes back to
+      **Ready to execute**.
 - [ ] Right-click the plan in **Linked documents → Open in Review**: the window
       switches to Review, the plan renders and accepts comments, and it shows
       "Comments only — a plan is never approved" instead of the verdict buttons.
 - [ ] From that plan, **Back to queue** (or clicking a queued spec) returns to the
       queue — the plan must not strand the Review Center.
-- [ ] A **brief** submitted for review queues, renders, and approving it arms
-      Launch, whose script uses the brief prompt and `--permission-mode plan`.
-- [ ] **Start session → Round table** checkbox rewrites the script shown in the
-      dialog, and unticking restores the plain session script. Tick it and press
-      **Run**: the session that opens is the round-table one, not the plain one —
-      the sheet must launch what it shows.
 - [ ] Settings (⌘,) → **Skills** shows Install and the destination path;
       installing creates `~/.claude/skills/round-table/SKILL.md` and the row
       flips to Installed. Editing that file by hand flips it to Update.
-- [ ] Project Settings shows the **Brief prompt** and **Round-table prompt**
-      editors, each with a working Reset to default.
 
 ## § Sync (GitHub)
 
@@ -262,127 +227,20 @@ and the MCP server to one file and disables switching).
 - [ ] Open a session in a repo whose project has a `repo_path` → the briefing
       lists that project's open tasks, newest work first.
 - [ ] Open a session in an unrelated repo → nothing is printed.
-- [ ] In MarkdownPro Dev, switch to Test and open a session started from it →
-      the briefing reflects the Test board. A session from the release app
-      briefs from Prod.
+- [ ] With `MARKDOWNPRO_SUPPORT_DIR` pointing at the `MarkdownPro-Dev` folder and
+      MarkdownPro Dev switched to Test → the briefing reflects the Test board.
+      Without the variable it briefs from Prod.
 - [ ] Rename the database file to simulate a missing database → the session
       still starts, with no briefing and no error.
 - [ ] A task carrying a stale flag → the briefing names `/markdownpro-sweep`
       and the count matches what the sweep then reports.
 
-## §13 In-app terminals (Claude Code sessions)
-
-Setup: install the status hook per Task 6 Step 7 — copy
-`MarkdownPro/Hooks/session-status.sh` to `~/.claude/hooks/markdownpro-session-status.sh`
-and register it in `~/.claude/settings.json` on `UserPromptSubmit` (`working`),
-`PermissionRequest` and `Notification`/`idle_prompt` (`blocked`), `Stop` (`idle`) and
-`SessionEnd` (`ended`) — appending into the existing `Notification`/`PermissionRequest`
-arrays so the `afplay` hooks already there survive. Use two projects, each with a repo
-path set in **Project Settings…**, and one task ready to **Launch**.
-`ps -ef | grep -E 'claude|-zsh' | grep -v grep` is the pid check several items below
-refer to; a `Z` state or a `<defunct>` line means the process was killed but never
-reaped, which counts as still there.
-
-- [ ] A project with no `repoPath` set shows "Set a repository path in Project
-      Settings…" in place of a terminal, on both the empty state and the `+`
-      tab button's tooltip — it explains itself rather than failing silently.
-- [ ] The `+` tab button opens a bare shell in the project's repo path; the
-      branch label under its title matches
-      `git -C <repo> rev-parse --abbrev-ref HEAD`.
-- [ ] A task's **Launch** opens a tab titled `#<id> <title>`, with the
-      worktree slug shown beneath it, and the task's attention flag flips to
-      **Executing**.
-- [ ] A plan launch with the worktree toggle on lands its clone under
-      `.claude/worktrees/` inside the repo (the `-w` flag in the script).
-- [ ] Inside a tab, `claude` draws its full-screen UI, scrolls through
-      history, and accepts typed input like a normal terminal.
-- [ ] Resizing the app window while `claude` is running reflows its UI to the
-      new size — no clipped or frozen frame.
-- [ ] Copy and paste work inside a pane, and text can be selected with the
-      mouse.
-- [ ] Open three tabs in one project — `ps` shows three distinct shell pids.
-      Navigate to another sidebar item and back: all three panes still show
-      their prior output, not a restarted shell.
-- [ ] Two projects each running a session stay independent: input typed in
-      one pane never appears in the other, and each project's session list
-      shows only its own sessions.
-- [ ] Click back and forth between two projects that have the **same** number
-      of sessions: the selected project's pane always shows a terminal with
-      exactly one tab highlighted — never a tab strip over an empty pane.
-- [ ] **Open in Warp** still opens a Warp window running the script and
-      creates no tab in the app.
-- [ ] Clicking a project row opens its terminals; clicking the dashboard
-      (`[⊞]`) button opens the task board instead, without leaving the row's
-      terminals selected.
-- [ ] Clicking the chevron expands or collapses the project's session list
-      without selecting the row.
-- [ ] With the hook installed, a launched session's dot goes 🟠 (orange)
-      while Claude works a turn, 🔵 (blue) while it waits on you for a
-      permission prompt, ⚪ (faded) once a turn finishes, and ⚫ (dim) after
-      `/exit` or the session otherwise ends.
-- [ ] A bare shell's dot stays hollow for its whole life — it fires no hooks,
-      which is correct, not a bug.
-- [ ] A session started via **Open in Warp** produces no sidebar row and
-      writes no file under
-      the spawning app's `sessions/` folder (`MarkdownPro/` for release,
-      `MarkdownPro-Dev/` for MarkdownPro Dev).
-- [ ] Closing a tab whose process is still running shows a confirmation —
-      whatever its dot says, and including a bare shell with no dot at all;
-      **Keep it open** leaves it running, **Close and stop it** closes it. A
-      tab that has already ended (it carries the ended band) closes with no
-      dialog.
-- [ ] Closing one tab kills only that tab's session, and leaves nothing
-      behind. Note the pid of the `claude` the tab is running first
-      (`pgrep -f claude`); after closing, `ps -p <pid>` says "no such process"
-      — **not** a `<defunct>` line, which is a killed but unreaped child. The
-      app and the project's other tabs keep running.
-- [ ] Close the tab that is currently selected in the sidebar: the pane shows
-      the project's remaining tabs, never a "Session ended" dead end while the
-      project still has live ones.
-- [ ] A session that ends by itself keeps its tab and gains a band across the
-      top of the pane. In a bare shell, `exit 3` reads *Session ended
-      (exit 3)*; a plain `exit` reads *Session ended*.
-- [ ] Quitting the app (⌘Q) with any session still running shows a
-      confirmation naming the count; **Cancel** leaves the app open with
-      every session untouched, **Quit Anyway** quits and every session's pid
-      disappears from `ps`.
-- [ ] Deleting a project (right-click → **Delete Project**) that has live
-      sessions removes every one of their pids from `ps`, and the detail pane
-      falls back to **Progress** — never "Session ended" or "Project not
-      found".
-- [ ] With a session running in Prod, switch to **Dev**: the confirmation
-      names the running count. **Cancel** leaves both the environment and the
-      session alone. **Switch Anyway** switches and ends every session — no
-      session row under any Dev project (including a Dev project that happens
-      to have the same id), no tab strip, and none of their pids left in `ps`.
-- [ ] Quit with two tabs open and one **Open in Warp** session still running,
-      then relaunch. The spawning app's `sessions/` folder (`MarkdownPro/` or
-      `MarkdownPro-Dev/` under `~/Library/Application Support/`) is
-      empty, `launch/` holds no `session-*.sh`, and `launch/markdownpro-task-*.sh`
-      is untouched with its Warp session still alive.
-- [ ] `kill -9` the app (`pkill -9 -f MarkdownPro.app`) with two sessions
-      running: no `claude` and no shell from either session survives it.
-- [ ] With the status hook **not** installed, every dot stays hollow for every
-      session and, five seconds in, its tooltip says the hook may not be
-      installed. Closing a tab whose agent is mid-run still asks for
-      confirmation, and nothing else about the terminal changes.
-- [ ] VoiceOver on a project row: it still announces as a selectable list
-      row, with its position and selected state, after
-      `.accessibilityElement(children: .contain)`.
-- [ ] `MarkdownProUITests` runs, and the five tests that call
-      `selectProjectAndWaitForBoard` **pass** rather than report a skip. Note
-      they exercise the board, reached through the row's dashboard button —
-      no test here drives a terminal, so a green suite says nothing about this
-      section.
-
-## §14 Release and dev installs
+## §13 Release and dev installs
 
 Setup: release app installed in `/Applications` (registered as `markdownpro`),
 dev app from `scripts/install-dev.sh` (registered as `markdownpro-dev`).
 
 - [ ] Both apps run at once; a task created in one never appears in the other.
 - [ ] Each MCP server writes only to its own board.
-- [ ] A dev-app terminal writes status to `MarkdownPro-Dev/sessions`.
-- [ ] A Claude session launched from the dev app writes to the dev board.
 - [ ] Labels are right in Settings and About.
 - [ ] A database with `user_version` raised by hand is refused by both.

@@ -17,8 +17,7 @@ final class MarkdownProUITests: XCTestCase {
     }
 
     /// Runs SQL against the app's scratch database. Used to set up state the UI
-    /// can't reach (the repo path is chosen through an NSOpenPanel, which
-    /// XCUITest can't drive). Relaunches the app so it re-reads the change.
+    /// can't reach, such as a document attached through MCP. Relaunches the app so it re-reads the change.
     private func patchDatabaseAndRelaunch(_ sql: String) throws {
         app.terminate()
         let p = Process()
@@ -44,20 +43,21 @@ final class MarkdownProUITests: XCTestCase {
         el("column-backlog").exists || app.staticTexts["Backlog"].firstMatch.exists
     }
 
-    /// Selects a sidebar project and waits for its board to appear. Selecting the
-    /// row itself opens the project's terminals, so the board comes from the row's
-    /// dashboard button. Clicking a SwiftUI NavigationSplitView sidebar row is not
-    /// reliably drivable through XCUITest; if the button won't take, skip (this
-    /// flow is covered by the live pass and the Core unit tests) rather than
-    /// report a false failure.
+    /// Selects a sidebar project and waits for its board to appear. Clicking a
+    /// SwiftUI NavigationSplitView sidebar row is not reliably drivable through
+    /// XCUITest; if it won't take, skip (this flow is covered by the live pass
+    /// and the Core unit tests) rather than report a false failure.
     private func selectProjectAndWaitForBoard(_ name: String) throws {
         let matches = app.staticTexts.matching(identifier: name)
         XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 12), "project '\(name)' not found")
-        let dashboardButton = el("projectDashboard-\(name)")
-        if dashboardButton.waitForExistence(timeout: 6) {
-            dashboardButton.click()
-            if boardIsShowing() || el("column-backlog").waitForExistence(timeout: 6) { return }
+        func leftmostRow() -> XCUIElement {
+            matches.allElementsBoundByIndex.filter { $0.exists }
+                .min(by: { $0.frame.minX < $1.frame.minX }) ?? matches.firstMatch
         }
+        leftmostRow().click()
+        if boardIsShowing() || el("column-backlog").waitForExistence(timeout: 6) { return }
+        leftmostRow().doubleClick()
+        if boardIsShowing() || el("column-backlog").waitForExistence(timeout: 6) { return }
         throw XCTSkip("Sidebar row selection isn't drivable via XCUITest here; board flow is covered by the live QA pass and RepositoryTests.")
     }
 
@@ -137,127 +137,6 @@ final class MarkdownProUITests: XCTestCase {
         // The composer stays open for a second task — the point of the feature.
         XCTAssertTrue(el("columnComposer-in_progress").exists,
                       "composer should stay open after creating a task")
-    }
-
-    // §10 — any task can open a session, with no approved document involved.
-    func testStartSessionFromTaskDetail() throws {
-        try patchDatabaseAndRelaunch("UPDATE projects SET repo_path = '/tmp/mdpro-fake-repo';")
-        try selectProjectAndWaitForBoard("Getting Started")
-
-        let card = el("taskCard-Drag this card to Done")
-        XCTAssertTrue(card.waitForExistence(timeout: 8))
-        card.click()
-
-        let start = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'startSessionButton-'")).firstMatch
-        XCTAssertTrue(start.waitForExistence(timeout: 8),
-                      "task detail should offer Start session for a task with no approved document")
-        start.click()
-
-        XCTAssertTrue(app.staticTexts["Start a session on this task"].waitForExistence(timeout: 8),
-                      "the launch confirm sheet should open")
-        // The composed script is always shown before anything runs.
-        let sheetText = app.staticTexts.allElementsBoundByIndex
-            .compactMap { $0.value as? String }
-            .joined(separator: "\n")
-        XCTAssertTrue(sheetText.contains("--permission-mode plan"),
-                      "a discussion session must open in plan mode; got:\n\(sheetText)")
-        XCTAssertTrue(sheetText.contains("/tmp/mdpro-fake-repo"),
-                      "the script should cd into the project repo")
-    }
-
-    // §5 / #53 T2 — the round-table checkbox rewrites the script shown in the
-    // sheet, and unticking it restores the plain session prompt.
-    func testRoundTableToggleRewritesSessionScript() throws {
-        try patchDatabaseAndRelaunch("UPDATE projects SET repo_path = '/tmp/mdpro-fake-repo';")
-        try selectProjectAndWaitForBoard("Getting Started")
-
-        let card = el("taskCard-Drag this card to Done")
-        XCTAssertTrue(card.waitForExistence(timeout: 8))
-        card.click()
-
-        let start = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'startSessionButton-'")).firstMatch
-        XCTAssertTrue(start.waitForExistence(timeout: 8))
-        start.click()
-
-        XCTAssertTrue(app.staticTexts["Start a session on this task"].waitForExistence(timeout: 8),
-                      "the launch confirm sheet should open")
-
-        func sheetText() -> String {
-            app.staticTexts.allElementsBoundByIndex
-                .compactMap { $0.value as? String }
-                .joined(separator: "\n")
-        }
-
-        let plainScript = sheetText()
-        XCTAssertTrue(plainScript.contains("brainstorming"),
-                      "the plain session prompt should be shown by default; got:\n\(plainScript)")
-        XCTAssertFalse(plainScript.contains("round-table skill"),
-                       "the round-table prompt should not appear before the checkbox is ticked; got:\n\(plainScript)")
-
-        let toggle = el("roundTableToggle")
-        XCTAssertTrue(toggle.waitForExistence(timeout: 6), "the session dialog should offer a round-table checkbox")
-        toggle.click()
-
-        let roundTableScript = sheetText()
-        XCTAssertTrue(roundTableScript.contains("round-table skill"),
-                      "ticking the checkbox should swap in the round-table prompt; got:\n\(roundTableScript)")
-        XCTAssertFalse(roundTableScript.contains("brainstorming"),
-                       "the plain prompt should no longer be shown once the round table is ticked; got:\n\(roundTableScript)")
-
-        toggle.click()
-
-        let revertedScript = sheetText()
-        XCTAssertTrue(revertedScript.contains("brainstorming"),
-                      "unticking the checkbox should restore the plain session prompt; got:\n\(revertedScript)")
-        XCTAssertFalse(revertedScript.contains("round-table skill"),
-                       "the round-table prompt should be gone once unticked; got:\n\(revertedScript)")
-    }
-
-    // #53 — a plan you left behind stays launchable even with no attention chip.
-    func testLaunchArmedByPlanWithNoAttentionFlag() throws {
-        try patchDatabaseAndRelaunch("""
-            UPDATE projects SET repo_path = '/tmp/mdpro-fake-repo';
-            INSERT INTO documents (task_id, project_id, path, title, created_at, kind, round, updated_at, uuid)
-            VALUES (3, NULL, '/tmp/mdpro-fake-repo/plan.md', 'plan.md',
-                    '2026-07-29T10:00:00.000Z', 'plan', 1, '2026-07-29T10:00:00.000Z', 'uitest-plan');
-            UPDATE tasks SET attention = NULL WHERE id = 3;
-            """)
-        try selectProjectAndWaitForBoard("Getting Started")
-
-        let card = el("taskCard-Drag this card to Done")
-        XCTAssertTrue(card.waitForExistence(timeout: 8))
-        card.click()
-
-        let launch = app.buttons.matching(
-            NSPredicate(format: "identifier BEGINSWITH 'launchButton-'")).firstMatch
-        XCTAssertTrue(launch.waitForExistence(timeout: 8),
-                      "an attached plan should arm Launch with no attention flag set")
-    }
-
-    // #53 B2 — a task whose plan-writing session is still running (attention
-    // == .executing) must not launch a second, colliding session silently.
-    func testLaunchWarnsWhenTaskAlreadyExecuting() throws {
-        try patchDatabaseAndRelaunch("""
-            UPDATE projects SET repo_path = '/tmp/mdpro-fake-repo';
-            INSERT INTO documents (task_id, project_id, path, title, created_at, kind, round, updated_at, uuid)
-            VALUES (3, NULL, '/tmp/mdpro-fake-repo/plan.md', 'plan.md',
-                    '2026-07-29T10:00:00.000Z', 'plan', 1, '2026-07-29T10:00:00.000Z', 'uitest-plan-executing');
-            UPDATE tasks SET attention = 'executing' WHERE id = 3;
-            """)
-        try selectProjectAndWaitForBoard("Getting Started")
-
-        let card = el("taskCard-Drag this card to Done")
-        XCTAssertTrue(card.waitForExistence(timeout: 8))
-        card.click()
-
-        let launch = app.buttons.matching(
-            NSPredicate(format: "identifier BEGINSWITH 'launchButton-'")).firstMatch
-        XCTAssertTrue(launch.waitForExistence(timeout: 8),
-                      "an attached plan should arm Launch even while the task is executing")
-        launch.click()
-
-        XCTAssertTrue(el("alreadyExecutingBand").waitForExistence(timeout: 8),
-                      "launching a task already marked Executing should warn about a second session")
     }
 
     // §3 — tags are typeable in the create-task dialog (they used to be

@@ -461,11 +461,58 @@ extension ReviewTests {
                        "an attached plan must not appear in the queue")
     }
 
-    // An approved brief launches the session that writes the spec.
-    func testApprovedBriefIsLaunchable() throws {
+    func testApprovedBriefIsReadyToExecute() throws {
         let id = try repo.submitForReview(taskId: taskId, path: "/tmp/b.md", kind: .brief)
         try repo.applyVerdict(.approve, documentId: id)
-        XCTAssertEqual(try repo.latestLaunchableDocument(taskId: taskId)?.kind, .brief)
         XCTAssertEqual(try repo.getTask(id: taskId)?.task.attention, .readyToExecute)
+    }
+
+    // MARK: Plans are attached, never reviewed (#53)
+
+    func testPlanIsNotReviewable() throws {
+        XCTAssertFalse(DocumentKind.plan.isReviewable)
+        XCTAssertThrowsError(try repo.submitForReview(taskId: taskId, path: "/tmp/p.md", kind: .plan))
+        let docId = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                            path: "/tmp/p.md", title: nil, kind: .plan)
+        XCTAssertThrowsError(try repo.applyVerdict(.approve, documentId: docId))
+    }
+
+    func testAttachingAPlanFlagsReadyToExecute() throws {
+        _ = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                    path: "/tmp/plan.md", title: nil, kind: .plan)
+        XCTAssertEqual(try repo.getTask(id: taskId)?.task.attention, .readyToExecute)
+    }
+
+    func testAttachingANoteSetsNoAttention() throws {
+        _ = try repo.attachDocument(taskId: taskId, projectId: nil,
+                                    path: "/tmp/n.md", title: nil, kind: .note)
+        XCTAssertNil(try repo.getTask(id: taskId)!.task.attention)
+    }
+
+    // reviewQueue() lists kinds in SQL and isReviewable decides in Swift; a
+    // future DocumentKind missed in either fails here.
+    func testReviewQueueAgreesWithIsReviewable() throws {
+        for kind in DocumentKind.allCases {
+            let id = try repo.createTask(projectId: projectId, title: "queue-\(kind.rawValue)")
+            let path = "/tmp/\(kind.rawValue).md"
+            if kind.isReviewable {
+                _ = try repo.submitForReview(taskId: id, path: path, kind: kind)
+            } else {
+                _ = try repo.attachDocument(taskId: id, projectId: nil, path: path, title: nil, kind: kind)
+            }
+            XCTAssertEqual(try repo.reviewQueue().contains { $0.taskId == id }, kind.isReviewable,
+                           "reviewQueue() disagrees with isReviewable for \(kind.rawValue)")
+        }
+    }
+
+    // MARK: Repo path
+
+    func testRepoPathRoundTripsAndClears() throws {
+        XCTAssertNil(try repo.repoPath(projectId: projectId))
+        try repo.setRepoPath("/Users/me/repo", projectId: projectId)
+        XCTAssertEqual(try repo.repoPath(projectId: projectId), "/Users/me/repo")
+        try repo.setRepoPath(nil, projectId: projectId)
+        XCTAssertNil(try repo.repoPath(projectId: projectId))
+        XCTAssertThrowsError(try repo.repoPath(projectId: 9999))
     }
 }

@@ -122,14 +122,14 @@ enum ToolCatalog {
         tool("attach_document",
              "Link a markdown file on disk to a task and/or project so it appears in the app's reader. " +
              "Use this after writing a report, analysis, or an implementation plan. " +
-             "Attaching kind=plan arms the task's Launch button — plans are never reviewed.",
+             "Attaching kind=plan flags the task ready_to_execute — plans are never reviewed.",
              properties: [
                 "task_id": ["type": "integer", "description": "Task to attach to"],
                 "project_id": ["type": "integer", "description": "Project to attach to"],
                 "path": ["type": "string", "description": "Absolute path to the .md file"],
                 "title": ["type": "string", "description": "Display title (defaults to file name)"],
                 "kind": ["type": "string", "enum": ["note", "wiki", "plan"],
-                         "description": "Document kind (default note). plan arms Launch. Briefs and specs go through submit_for_review."]
+                         "description": "Document kind (default note). plan flags the task ready_to_execute. Briefs and specs go through submit_for_review."]
              ],
              required: ["path"]),
 
@@ -147,14 +147,14 @@ enum ToolCatalog {
              "flags the task needs_review, and puts it in the app's Review queue. The pipeline is " +
              "brief → spec → plan: use kind=brief for pre-spec exploration, kind=spec for a design, " +
              "or the default proposal otherwise. Plans are NOT reviewable — attach them with " +
-             "attach_document(kind: \"plan\"), which arms Launch directly. " +
+             "attach_document(kind: \"plan\"), which flags the task ready_to_execute. " +
              "Resubmitting the same file after addressing feedback starts a new round.",
              properties: [
                 "task_id": ["type": "integer", "description": "Task the document belongs to"],
                 "path": ["type": "string", "description": "Absolute path to the .md file (must exist)"],
                 "title": ["type": "string", "description": "Display title (defaults to file name)"],
                 "kind": ["type": "string", "enum": ["proposal", "brief", "spec"],
-                         "description": "Review stage (default proposal). An approved brief or spec arms a Launch button."]
+                         "description": "Review stage (default proposal). Approval flags the task ready_to_execute."]
              ],
              required: ["task_id", "path"]),
 
