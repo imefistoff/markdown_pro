@@ -10,8 +10,15 @@ struct ReviewSelection: Equatable {
     var suffix: String
 }
 
-/// The Review Center's document pane: renderer.html plus the annotation
-/// layer, bridged over the "review" script-message handler.
+/// WKWebView accepts file drags itself and would navigate to the dropped file.
+/// Not registering lets the drag reach the window's own drop handler.
+final class NonDropWebView: WKWebView {
+    override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
+}
+
+/// A rendered document, in Review and in the document tabs: renderer.html
+/// (marked + highlight.js + mermaid, all local) plus the annotation layer,
+/// bridged over the "review" script-message handler.
 struct ReviewWebView: NSViewRepresentable {
     @AppStorage(DocumentWidth.key, store: ScratchRun.defaults) private var width = DocumentWidth.fit
     let markdown: String
@@ -27,6 +34,12 @@ struct ReviewWebView: NSViewRepresentable {
     var onAnnotationClicked: (Int64) -> Void
     var onAnchors: ([Int64: Bool]) -> Void
     var onChangeCount: (Int) -> Void
+    var isVisible = true
+    /// Off while the file has another place for comments.
+    var canComment = true
+    /// Where to scroll once the document has rendered for the first time.
+    var initialScroll: Double = 0
+    var onScroll: (Double) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -35,25 +48,33 @@ struct ReviewWebView: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(context.coordinator, name: "review")
+        // Runs apart from the page's own scripts, which the document can't add to anyway.
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "addEventListener('scroll', () => webkit.messageHandlers.scroll.postMessage(scrollY), { passive: true })",
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        configuration.userContentController.add(context.coordinator, contentWorld: .defaultClient, name: "scroll")
         let webView = NonDropWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.setValue(false, forKey: "drawsBackground")
         context.coordinator.webView = webView
         if let rendererURL = Bundle.main.url(forResource: "renderer", withExtension: "html") {
+            // Read access to / lets the page load local images referenced by docs.
             webView.loadFileURL(rendererURL, allowingReadAccessTo: URL(fileURLWithPath: "/"))
         }
         return webView
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        webView.isHidden = !isVisible
         context.coordinator.parent = self
         context.coordinator.push(markdown: markdown, baseURL: baseURL, annotations: annotations,
                                   changes: changes, changeScrollSeq: changeScrollSeq, changeIndex: changeIndex)
     }
 
     static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
-        // The content controller retains the handler; break the cycle.
+        // The content controller retains the handlers; break the cycles.
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "review")
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "scroll", contentWorld: .defaultClient)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
@@ -61,6 +82,7 @@ struct ReviewWebView: NSViewRepresentable {
         weak var webView: WKWebView?
         private var pageLoaded = false
         private var lastRendered: String?
+        private var lastCanComment = true
         private var lastWidth: Double?
         private var lastAnnotationsJSON: String?
         private var lastChangesJSON: String?
@@ -84,11 +106,17 @@ struct ReviewWebView: NSViewRepresentable {
             // corrects them.
             let key = (baseURL?.path ?? "") + "|" + markdown
             if key != lastRendered {
+                // Diagrams change the height, so scroll only after they are drawn.
+                let scroll = lastRendered == nil ? parent.initialScroll : 0
                 lastRendered = key
-                if let payload = try? JSONSerialization.data(withJSONObject: [markdown, baseURL?.absoluteString ?? ""]) {
-                    let json = String(decoding: payload, as: UTF8.self)
-                    webView.evaluateJavaScript("window.renderMarkdown((\(json))[0], (\(json))[1])")
-                }
+                webView.callAsyncJavaScript(
+                    "await window.renderMarkdown(markdown, base); if (y > 0) window.scrollTo(0, y);",
+                    arguments: ["markdown": markdown, "base": baseURL?.absoluteString ?? "", "y": scroll],
+                    in: nil, in: .page)
+            }
+            if parent.canComment != lastCanComment {
+                lastCanComment = parent.canComment
+                webView.evaluateJavaScript("window.setCommentsEnabled(\(parent.canComment))")
             }
 
             let list = annotations.map { a -> [String: Any] in
@@ -136,6 +164,10 @@ struct ReviewWebView: NSViewRepresentable {
 
         func userContentController(_ userContentController: WKUserContentController,
                                    didReceive message: WKScriptMessage) {
+            if message.name == "scroll" {
+                if let y = message.body as? Double { parent.onScroll(y) }
+                return
+            }
             guard let body = message.body as? [String: Any],
                   let type = body["type"] as? String else { return }
             switch type {
@@ -161,7 +193,7 @@ struct ReviewWebView: NSViewRepresentable {
             }
         }
 
-        // Open clicked links in the default browser (same as MarkdownWebView).
+        // Open clicked links in the default browser instead of navigating the view.
         func webView(_ webView: WKWebView,
                      decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

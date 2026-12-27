@@ -6,6 +6,8 @@ import MarkdownProCore
 struct ReviewCenterView: View {
     @EnvironmentObject private var store: Store
     @State private var selectedId: Int64?
+    /// The document changes were just requested on, until its request is handed over.
+    @State private var sentBack: LinkedDocument?
 
     private var current: Repository.ReviewQueueItem? {
         store.manualReviewDocument
@@ -20,7 +22,8 @@ struct ReviewCenterView: View {
             if let item = current {
                 ReviewDocumentView(item: item,
                                    allowsVerdict: item.document.kind.isReviewable
-                                       && item.document.state == .needsReview) {
+                                       && item.document.state == .needsReview) { verdict in
+                    if verdict == .requestChanges { sentBack = item.document }
                     selectedId = store.reviewQueue.first { $0.id != item.id }?.id
                     store.manualReviewDocument = nil
                 }
@@ -31,7 +34,41 @@ struct ReviewCenterView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let sentBack { handOff(sentBack) }
+        }
         .navigationTitle("Review")
+    }
+
+    /// Nothing tells the agent about the verdict, so offer it the request.
+    private func handOff(_ document: LinkedDocument) -> some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 10) {
+                Text("Changes requested on “\(document.title)”")
+                    .lineLimit(1)
+                Spacer()
+                Button("Copy Request") {
+                    ClaudeDesktop.copy(ChangeRequest(document: document))
+                    sentBack = nil
+                }
+                .help("Paste it into the chat that wrote the document, or into any agent with the MCP server")
+                if ClaudeDesktop.isInstalled {
+                    Button("Open in Claude Desktop") {
+                        ClaudeDesktop.open(ChangeRequest(document: document))
+                        sentBack = nil
+                    }
+                }
+                Button { sentBack = nil } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Dismiss")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+        }
+        .background(.bar)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("requestHandOff")
     }
 
     // A manually-opened document outranks the whole queue; picking a queue row
@@ -95,14 +132,14 @@ private struct ReviewDocumentView: View {
     /// False for a document opened on demand that no verdict applies to (a
     /// plan): it renders and annotates, but nothing may approve it.
     let allowsVerdict: Bool
-    let onVerdict: () -> Void
+    /// Called with nil when the document was discarded without a verdict.
+    let onVerdict: (Repository.ReviewVerdict?) -> Void
 
     @State private var markdown = ""
     @State private var annotations: [MarkdownProCore.Annotation] = []
     @State private var anchored: [Int64: Bool] = [:]
     @State private var pendingSelection: ReviewSelection?
     @State private var editingAnnotation: MarkdownProCore.Annotation?
-    @State private var draftComment = ""
     @State private var scrollTarget: Int64?
     @State private var confirmReject = false
     @State private var confirmApproveWithComments = false
@@ -121,11 +158,11 @@ private struct ReviewDocumentView: View {
     private var navAnnotations: [MarkdownProCore.Annotation] { currentComments + pastComments }
     /// Open comments made this round — painted in the doc, sent with the verdict.
     private var currentComments: [MarkdownProCore.Annotation] {
-        annotations.filter { $0.round == currentRound && $0.state == .open }
+        annotations.open(in: currentRound)
     }
     /// Everything already handled: earlier rounds and addressed comments.
     private var pastComments: [MarkdownProCore.Annotation] {
-        annotations.filter { $0.round < currentRound || $0.state == .addressed }
+        annotations.handled(in: currentRound)
     }
 
     var body: some View {
@@ -146,8 +183,14 @@ private struct ReviewDocumentView: View {
                 verdictBar
             }
             Divider()
-            commentsPanel
-                .frame(width: 300)
+            CommentsPanel(round: currentRound, annotations: annotations, anchored: anchored,
+                          activeId: navAnnotations.indices.contains(navIndex) ? navAnnotations[navIndex].id : nil,
+                          pendingSelection: $pendingSelection, editingAnnotation: $editingAnnotation,
+                          scrollTarget: $scrollTarget) { selection, comment in
+                store.addAnnotation(documentId: item.document.id, quote: selection.quote,
+                                    prefix: selection.prefix, suffix: selection.suffix, comment: comment)
+            }
+            .frame(width: 300)
         }
         .onAppear(perform: load)
         // A resubmission bumps the round on the same document row; reload so
@@ -217,37 +260,16 @@ private struct ReviewDocumentView: View {
         annotations = store.annotations(documentId: item.document.id)
     }
 
-    private func saveDraft() {
-        guard let sel = pendingSelection else { return }
-        let text = draftComment.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        store.addAnnotation(documentId: item.document.id, quote: sel.quote,
-                            prefix: sel.prefix, suffix: sel.suffix, comment: text)
-        pendingSelection = nil
-        draftComment = ""
-        reloadAnnotations()
-    }
-
-    private func saveEdit() {
-        guard let editing = editingAnnotation else { return }
-        let text = draftComment.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        store.updateAnnotation(id: editing.id, comment: text)
-        editingAnnotation = nil
-        draftComment = ""
-        reloadAnnotations()
-    }
-
     private func verdict(_ v: Repository.ReviewVerdict) {
         store.applyVerdict(v, documentId: item.document.id)
-        onVerdict()
+        onVerdict(v)
     }
 
     /// Drop the document out of the queue entirely — the escape hatch for a
     /// proposal no verdict fits. Advances like a verdict does.
     private func discard() {
         store.removeDocument(id: item.document.id)
-        onVerdict()
+        onVerdict(nil)
     }
 
     // Cycle the "active" annotation and scroll the panel to it.
@@ -266,12 +288,6 @@ private struct ReviewDocumentView: View {
         changeIndex = changeIndex < 0 ? (delta > 0 ? 0 : changeCount - 1)
                                       : (changeIndex + delta + changeCount) % changeCount
         changeScrollSeq += 1
-    }
-
-    @ViewBuilder private func activeBorder(_ id: Int64) -> some View {
-        if navIndex >= 0, navAnnotations.indices.contains(navIndex), navAnnotations[navIndex].id == id {
-            RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
-        }
     }
 
     private var verdictBar: some View {
@@ -343,157 +359,5 @@ private struct ReviewDocumentView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-    }
-
-    private var commentsPanel: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    composer
-                    if !currentComments.isEmpty {
-                        panelSection("Round \(currentRound)") {
-                            ForEach(currentComments) { a in
-                                commentRow(a).id(a.id).overlay(activeBorder(a.id))
-                            }
-                        }
-                    }
-                    if !pastComments.isEmpty {
-                        panelSection("Earlier") {
-                            ForEach(pastComments) { a in resolvedRow(a).id(a.id).overlay(activeBorder(a.id)) }
-                        }
-                    }
-                }
-                .padding(12)
-            }
-            .onChange(of: scrollTarget) { _, target in
-                if let target {
-                    withAnimation { proxy.scrollTo(target) }
-                    scrollTarget = nil
-                }
-            }
-        }
-        .background(Color(nsColor: .windowBackgroundColor))
-    }
-
-    @ViewBuilder
-    private var composer: some View {
-        if let editing = editingAnnotation {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("“\(editing.quote)”")
-                    .font(.caption.italic())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
-                TextField("Comment…", text: $draftComment, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(saveEdit)
-                    .accessibilityIdentifier("commentField")
-                HStack {
-                    Button("Cancel") { editingAnnotation = nil; draftComment = "" }
-                        .controlSize(.small)
-                    Spacer()
-                    Button("Save", action: saveEdit)
-                        .controlSize(.small)
-                        .disabled(draftComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.08)))
-        } else if let sel = pendingSelection {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("“\(sel.quote)”")
-                    .font(.caption.italic())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
-                TextField("Comment…", text: $draftComment, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(saveDraft)
-                    .accessibilityIdentifier("commentField")
-                HStack {
-                    Button("Cancel") { pendingSelection = nil; draftComment = "" }
-                        .controlSize(.small)
-                    Spacer()
-                    Button("Save", action: saveDraft)
-                        .controlSize(.small)
-                        .disabled(draftComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.08)))
-        } else {
-            Text("Select text in the document to comment")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-        }
-    }
-
-    private func commentRow(_ a: MarkdownProCore.Annotation) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("“\(a.quote)”")
-                .font(.caption.italic())
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-            Text(a.comment)
-                .font(.callout)
-            if anchored[a.id] == false {
-                SwiftUI.Label("Unanchored — quoted text changed", systemImage: "exclamationmark.triangle")
-                    .font(.caption2)
-                    .foregroundStyle(.orange)
-            }
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
-        .contextMenu {
-            Button("Edit comment") {
-                editingAnnotation = a
-                draftComment = a.comment
-            }
-            Button("Delete comment", role: .destructive) {
-                store.deleteAnnotation(id: a.id)
-                reloadAnnotations()
-            }
-        }
-    }
-
-    private func resolvedRow(_ a: MarkdownProCore.Annotation) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-                Image(systemName: a.state == .addressed ? "checkmark.circle.fill" : "circle")
-                    .font(.caption)
-                    .foregroundStyle(a.state == .addressed ? Color.green : Color.secondary)
-                Text("Round \(a.round)")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-            Text("“\(a.quote)”")
-                .font(.caption.italic())
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-            Text(a.comment)
-                .font(.caption)
-            if let reply = a.reply {
-                HStack(alignment: .top, spacing: 4) {
-                    Image(systemName: "sparkles")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                    Text(reply)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
-    }
-
-    @ViewBuilder
-    private func panelSection(_ title: String, @ViewBuilder body: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            body()
-        }
     }
 }

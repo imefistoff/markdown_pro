@@ -20,6 +20,9 @@ final class Store: ObservableObject {
     /// A document opened for review explicitly rather than through the queue
     /// (a plan, typically). Rendered and annotatable; never given a verdict.
     @Published var manualReviewDocument: Repository.ReviewQueueItem?
+    /// Files commented on in Documents, by path. Published on every refresh,
+    /// so views showing their comments reload.
+    @Published private(set) var fileDocuments: [String: LinkedDocument] = [:]
     /// One-shot in-app notification ("Proposal ready: …").
     @Published var toast: String?
     /// Which of the three fixed databases (Prod/Dev/Test) is active.
@@ -135,6 +138,11 @@ final class Store: ObservableObject {
             }
             knownReviewDocIds = Set(queue.map(\.id))
             reviewQueue = queue
+            let files = try repo.fileDocuments()
+            for file in files where file.state == .changesDone && fileDocuments[file.path]?.state == .changesRequested {
+                ChangeNotifications.shared.changesDone(file)
+            }
+            fileDocuments = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         } catch {
             errorMessage = "\(error)"
         }
@@ -180,6 +188,7 @@ final class Store: ObservableObject {
         repo = newRepo
         lastDataVersion = newRepo.db.dataVersion()
         activeEnvironment = env
+        fileDocuments = [:]
         knownReviewDocIds = nil // don't toast the new environment's queue
         refresh()
         loadSyncEngine() // sync is Prod-only; this no-ops for Dev/Test, which run fully offline
@@ -450,6 +459,35 @@ final class Store: ObservableObject {
 
     func applyVerdict(_ verdict: Repository.ReviewVerdict, documentId: Int64) {
         perform { try $0.applyVerdict(verdict, documentId: documentId, actor: "user") }
+    }
+
+    // MARK: - Comments on files
+
+    func commentOnFile(path: String, selection: ReviewSelection, comment: String) {
+        perform { try $0.commentOnFile(path: path, quote: selection.quote, prefix: selection.prefix,
+                                       suffix: selection.suffix, comment: comment) }
+    }
+
+    /// Marks the file as waiting, then hands the request over.
+    func requestFileChanges(_ document: LinkedDocument, handOver: (ChangeRequest) -> Void) {
+        if document.state != .changesRequested {
+            perform { try $0.requestFileChanges(documentId: document.id) }
+            guard fileDocuments[document.path]?.state == .changesRequested else { return }
+            ChangeNotifications.shared.requestPermission()
+        }
+        handOver(ChangeRequest(document: document))
+    }
+
+    func cancelFileChanges(documentId: Int64) {
+        perform { try $0.cancelFileChanges(documentId: documentId) }
+    }
+
+    func markChangesSeen(documentId: Int64) {
+        perform { try $0.markChangesSeen(documentId: documentId) }
+    }
+
+    func dismissChanges(documentId: Int64) {
+        perform { try $0.dismissChanges(documentId: documentId) }
     }
 
     // MARK: - Project settings

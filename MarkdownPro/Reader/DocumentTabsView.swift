@@ -24,13 +24,9 @@ struct DocumentPane: View {
             Divider()
             ZStack {
                 ForEach(docs.tabs.tabs.filter { $0.path == active || loaded.contains($0.path) }) { tab in
-                    MarkdownWebView(
-                        markdown: docs.texts[tab.path]?.markdown ?? "",
-                        baseURL: URL(fileURLWithPath: tab.path).deletingLastPathComponent(),
-                        isVisible: tab.path == active,
-                        initialScroll: docs.scrollPositions[tab.path] ?? 0,
-                        onScroll: { docs.scrollPositions[tab.path] = $0 })
+                    DocumentTabContent(docs: docs, path: tab.path, isActive: tab.path == active)
                     .zIndex(tab.path == active ? 1 : 0)
+                    .opacity(tab.path == active ? 1 : 0)
                     .allowsHitTesting(tab.path == active)
                 }
             }
@@ -103,6 +99,7 @@ private struct DocumentTabBar: View {
 }
 
 private struct DocumentTabItem: View {
+    @EnvironmentObject private var store: Store
     @ObservedObject var docs: DocumentsModel
     let tab: DocumentTabs.Tab
     @State private var isHovering = false
@@ -123,6 +120,7 @@ private struct DocumentTabItem: View {
                         .lineLimit(1)
                         .truncationMode(.head)
                 }
+                ChangeDot(state: store.fileDocuments[tab.path]?.state)
             }
             .frame(maxWidth: .infinity)
             Button {

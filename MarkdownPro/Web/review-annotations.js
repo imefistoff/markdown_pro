@@ -1,4 +1,4 @@
-// Review Center annotation layer: selection capture, quote anchoring, and
+// Annotation layer of Review and the document tabs: selection capture, quote anchoring, and
 // highlight painting, bridged over the "review" script-message handler.
 // External file (not inline) so the CSP can keep script-src 'self'.
 (function () {
@@ -7,6 +7,7 @@
   var annotations = [];   // [{id, quote, prefix, suffix}] — current round, open
   var anchorRanges = {};  // id -> {start, end} offsets into content.textContent
   var pendingSelection = null;
+  var commentsEnabled = true;
   var content = document.getElementById('content');
   var btn = document.getElementById('annotate-btn');
 
@@ -98,10 +99,13 @@
     pendingSelection = null;
   }
 
+  window.setCommentsEnabled = function (enabled) {
+    commentsEnabled = enabled;
+    if (!enabled) hideButton();
+  };
+
   function captureSelection() {
-    // Only in the Review Center (which installs the handler); the plain
-    // reader never shows the comment button.
-    if (!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.review)) return;
+    if (!commentsEnabled) return;
     var sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) { hideButton(); return; }
     var range = sel.getRangeAt(0);

@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Tabs here are documents; macOS's window tabs would claim ⌃Tab.
         NSWindow.allowsAutomaticWindowTabbing = false
+        ChangeNotifications.shared.start()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

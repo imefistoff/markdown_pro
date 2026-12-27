@@ -116,6 +116,11 @@ struct ContentView: View {
         // Files opened from Finder go to a window that's already open.
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         .onOpenURL { openDocuments([$0]) }
+        .onReceive(ChangeNotifications.shared.$openedPath) { path in
+            guard let path else { return }
+            ChangeNotifications.shared.openedPath = nil
+            openDocuments([URL(fileURLWithPath: path)])
+        }
         .preferredColorScheme(AppAppearance(rawValue: appearanceRaw)?.colorScheme)
         .overlay(alignment: .bottom) {
             if let toast = store.toast {
@@ -150,6 +155,8 @@ struct ContentView: View {
                 docs.isShowing = false
                 lastSection = sel ?? .stats
             }
+            // Or opening the same document in Review again would change nothing.
+            if sel != .review { store.manualReviewDocument = nil }
         }
         .onChange(of: docs.tabs.active) { _, active in
             guard case .document = selection else { return }
@@ -413,15 +420,19 @@ struct SidebarView: View {
 
     private func documentRow(_ path: String, showsFolder: Bool = false) -> some View {
         SwiftUI.Label {
-            VStack(alignment: .leading, spacing: 0) {
-                Text((path as NSString).lastPathComponent)
-                if showsFolder {
-                    Text((((path as NSString).deletingLastPathComponent) as NSString).lastPathComponent)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            HStack {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text((path as NSString).lastPathComponent)
+                    if showsFolder {
+                        Text((((path as NSString).deletingLastPathComponent) as NSString).lastPathComponent)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                ChangeDot(state: store.fileDocuments[path]?.state)
             }
-            .lineLimit(1)
         } icon: {
             Image(systemName: "doc.text")
         }
