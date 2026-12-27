@@ -46,6 +46,7 @@ final class DocumentsModel: ObservableObject {
     @Published var findRequests = 0
     /// Not published: scrolling must not redraw the window.
     var scrollPositions: [String: Double] = [:]
+    weak var window: NSWindow?
 
     private var timer: Timer?
     private let rootsKey = "readerRootsData"

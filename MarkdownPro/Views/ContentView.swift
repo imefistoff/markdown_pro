@@ -138,7 +138,7 @@ struct ContentView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: store.toast)
-        .focusedSceneObject(docs)
+        .background(DocumentWindowReader(docs: docs))
         // `selection` decides what the window shows, `docs.tabs.active` which
         // tab. The next four keep them in step.
         .onAppear { if docs.isShowing { showTabs() } }
