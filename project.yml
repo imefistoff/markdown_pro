@@ -27,6 +27,7 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Config/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.markdownpro.app
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         SWIFT_VERSION: "5.0"
@@ -38,8 +39,10 @@ targets:
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: com.markdownpro.app.dev
           MARKDOWNPRO_FLAVOR: dev
+          MARKDOWNPRO_HANDLER_RANK: Alternate
         Release:
           MARKDOWNPRO_FLAVOR: release
+          MARKDOWNPRO_HANDLER_RANK: Default
     postBuildScripts:
       - name: Embed MCP server
         script: '"$SRCROOT/scripts/build-phase-embed-mcp.sh"'
@@ -48,6 +51,9 @@ targets:
         basedOnDependencyAnalysis: false
       - name: Stamp version
         script: '"$SRCROOT/scripts/build-phase-stamp.sh"'
+        # Makes Xcode write Info.plist before this phase edits it.
+        inputFiles:
+          - "$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)"
         basedOnDependencyAnalysis: false
   MarkdownProUITests:
     type: bundle.ui-testing

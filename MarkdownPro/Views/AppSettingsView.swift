@@ -1,5 +1,6 @@
 import SwiftUI
 import MarkdownProCore
+import UniformTypeIdentifiers
 
 struct AppSettingsView: View {
     @EnvironmentObject var store: Store
@@ -9,6 +10,8 @@ struct AppSettingsView: View {
     @State private var status: String?
     @State private var skillState: SkillInstall.State = .notInstalled
     @State private var installError: String?
+    @State private var opensMarkdown = false
+    @State private var defaultAppError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -71,14 +74,47 @@ struct AppSettingsView: View {
             Text("Makes the round-table skill available to Claude Code sessions.")
                 .font(.caption).foregroundStyle(.secondary)
             Divider()
+            HStack {
+                Text("Markdown files").font(.headline)
+                Spacer()
+                if opensMarkdown {
+                    Text("Open with this app by default").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Button("Open with This App by Default") { makeDefaultApp() }
+                        .controlSize(.small)
+                        .accessibilityIdentifier("defaultMarkdownAppButton")
+                }
+            }
+            if let defaultAppError {
+                Text(defaultAppError).font(.caption).foregroundStyle(.red)
+            }
+            Divider()
             LabeledContent("Version", value: BuildInfo.label)
                 .accessibilityIdentifier("buildLabel")
             Spacer()
         }
-        .padding(20).frame(width: 460, height: 560).textFieldStyle(.roundedBorder)
+        .padding(20).frame(width: 460, height: 610).textFieldStyle(.roundedBorder)
         .onAppear {
             store.refreshAdoptable()
             skillState = SkillInstaller.state()
+            refreshOpensMarkdown()
+        }
+    }
+
+    private func refreshOpensMarkdown() {
+        let current = NSWorkspace.shared.urlForApplication(toOpen: .markdown)
+        opensMarkdown = current?.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
+    }
+
+    private func makeDefaultApp() {
+        defaultAppError = nil
+        Task { @MainActor in
+            do {
+                try await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpen: .markdown)
+            } catch {
+                defaultAppError = error.localizedDescription
+            }
+            refreshOpensMarkdown()
         }
     }
 

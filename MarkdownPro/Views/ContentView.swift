@@ -73,9 +73,13 @@ struct ContentView: View {
     @StateObject private var docs = DocumentsModel()
     @State private var selection: SidebarItem? = .stats
     @AppStorage("appAppearance") private var appearanceRaw = AppAppearance.system.rawValue
+    @State private var isDropTargeted = false
+    @State private var columns = NavigationSplitViewVisibility.automatic
+    /// Where closing the last tab goes back to.
+    @State private var lastSection = SidebarItem.stats
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             SidebarView(selection: $selection, docs: docs)
                 .navigationSplitViewColumnWidth(min: 210, ideal: 240)
         } detail: {
@@ -84,8 +88,8 @@ struct ContentView: View {
                 StatsView()
             case .review:
                 ReviewCenterView()
-            case .document(let path):
-                DocumentRender(docs: docs, path: path)
+            case .document:
+                DocumentPane(docs: docs)
             case .project(let id):
                 if let project = store.projects.first(where: { $0.id == id }) {
                     ProjectView(project: project)
@@ -94,6 +98,24 @@ struct ContentView: View {
                 }
             }
         }
+        .dropDestination(for: URL.self) { urls, _ in
+            openDocuments(urls)
+        } isTargeted: { isDropTargeted = $0 }
+        .overlay(alignment: .bottom) {
+            if isDropTargeted {
+                SwiftUI.Label("Drop to add to Documents", systemImage: "doc.badge.plus")
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(Color.accentColor))
+                    .padding(.bottom, 16)
+                    .allowsHitTesting(false)
+            }
+        }
+        .environment(\.openDocuments) { openDocuments($0) }
+        // Files opened from Finder go to a window that's already open.
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+        .onOpenURL { openDocuments([$0]) }
         .preferredColorScheme(AppAppearance(rawValue: appearanceRaw)?.colorScheme)
         .overlay(alignment: .bottom) {
             if let toast = store.toast {
@@ -116,14 +138,33 @@ struct ContentView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: store.toast)
+        .background(DocumentWindowReader(docs: docs))
+        // `selection` decides what the window shows, `docs.tabs.active` which
+        // tab. The next four keep them in step.
+        .onAppear { if docs.isShowing { showTabs() } }
         .onChange(of: selection) { _, sel in
-            if case .document(let path) = sel { docs.activate(path) }
+            if case .document(let path) = sel {
+                docs.tabs.show(path)
+                docs.isShowing = true
+            } else {
+                docs.isShowing = false
+                lastSection = sel ?? .stats
+            }
         }
+        .onChange(of: docs.tabs.active) { _, active in
+            guard case .document = selection else { return }
+            if active != nil { showTabs() } else { selection = sectionToReturnTo }
+        }
+        .onChange(of: docs.isShowing) { _, isShowing in
+            if isShowing { showTabs() }
+        }
+        .onChange(of: docs.findRequests) { _, _ in columns = .all }
         .onChange(of: store.pendingReaderURL) { _, url in
             guard let url else { return }
             store.pendingReaderURL = nil
             docs.ensureFolder(for: url.path)
-            selection = .document(url.path)
+            docs.tabs.open(url.path)
+            showTabs()
         }
         .onChange(of: store.manualReviewDocument?.id) { _, id in
             guard id != nil else { return }
@@ -156,19 +197,37 @@ struct ContentView: View {
             selection = .stats
         }
     }
+
+    private func showTabs() {
+        if let active = docs.tabs.active { selection = .document(active) }
+    }
+
+    private var sectionToReturnTo: SidebarItem {
+        if case .project(let id) = lastSection, !store.projects.contains(where: { $0.id == id }) { return .stats }
+        return lastSection
+    }
+
+    /// Lists files from Finder under Documents and opens each in a tab.
+    @discardableResult
+    private func openDocuments(_ urls: [URL]) -> Bool {
+        let result = docs.add(urls)
+        result.files.forEach { docs.tabs.open($0) }
+        if !result.files.isEmpty { showTabs() }
+        if !result.handled { store.toast = "Only Markdown files and folders can be added" }
+        return result.handled
+    }
 }
 
-/// The detail pane for a selected document: the rendered markdown, full width,
-/// nothing else. Live-reloads as `docs.markdown` changes on disk.
-private struct DocumentRender: View {
-    @ObservedObject var docs: DocumentsModel
-    let path: String
+extension EnvironmentValues {
+    /// Lists dropped files under Documents, for views that take drops themselves.
+    @Entry var openDocuments: @MainActor ([URL]) -> Void = { _ in }
+}
 
-    var body: some View {
-        MarkdownWebView(markdown: docs.markdown, baseURL: docs.activeBaseURL)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle((path as NSString).lastPathComponent)
-            .navigationSubtitle((path as NSString).deletingLastPathComponent)
+extension NSItemProvider {
+    func loadFileURL() async -> URL? {
+        await withCheckedContinuation { continuation in
+            _ = loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
+        }
     }
 }
 
@@ -177,12 +236,41 @@ struct SidebarView: View {
     @Binding var selection: SidebarItem?
     @ObservedObject var docs: DocumentsModel
     @State private var showNewProject = false
+    @State private var query = ""
+    @FocusState private var isFinding: Bool
     @AppStorage("appAppearance") private var appearanceRaw = AppAppearance.system.rawValue
 
     private var appearance: AppAppearance { AppAppearance(rawValue: appearanceRaw) ?? .system }
 
     var body: some View {
-        List(selection: $selection) {
+        ScrollViewReader { proxy in
+            list.onChange(of: docs.findRequests) { _, _ in
+                proxy.scrollTo(Self.findFieldID)
+                // Once the sidebar is on screen, if it was hidden.
+                DispatchQueue.main.async { isFinding = true }
+            }
+        }
+    }
+
+    private static let findFieldID = "findDocument"
+
+    /// ⌘-click opens a document in a tab of its own. Clicks that would clear
+    /// the selection are ignored: something is always showing.
+    private var rowSelection: Binding<SidebarItem?> {
+        Binding {
+            selection
+        } set: { item in
+            guard let item else { return }
+            if case .document(let path) = item, let event = NSApp.currentEvent,
+               [.leftMouseDown, .leftMouseUp].contains(event.type), event.modifierFlags.contains(.command) {
+                docs.tabs.open(path)
+            }
+            selection = item
+        }
+    }
+
+    private var list: some View {
+        List(selection: rowSelection) {
             Section("Overview") {
                 SwiftUI.Label("Progress", systemImage: "chart.bar.xaxis")
                     .tag(SidebarItem.stats)
@@ -300,6 +388,69 @@ struct SidebarView: View {
         store.deleteProject(id: project.id)
     }
 
+    private func chooseDocuments() {
+        openInTabs(docs.chooseItems())
+    }
+
+    private func openInTabs(_ paths: [String]) {
+        paths.forEach { docs.tabs.open($0) }
+        if let last = paths.last { selection = .document(last) }
+    }
+
+    /// Takes the file off the list; the file itself stays on disk.
+    private func removeDocument(_ path: String) {
+        docs.removeFile(path)
+    }
+
+    private func documentRow(_ path: String, showsFolder: Bool = false) -> some View {
+        SwiftUI.Label {
+            VStack(alignment: .leading, spacing: 0) {
+                Text((path as NSString).lastPathComponent)
+                if showsFolder {
+                    Text((((path as NSString).deletingLastPathComponent) as NSString).lastPathComponent)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+        } icon: {
+            Image(systemName: "doc.text")
+        }
+        .help(path)
+        .tag(SidebarItem.document(path))
+        .contextMenu {
+            Button("Open in New Tab") { openInTabs([path]) }
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            }
+            if docs.list.files.contains(path) {
+                Button("Remove from Documents") { removeDocument(path) }
+            }
+        }
+    }
+
+    private var findField: some View {
+        TextField("Find document…", text: $query)
+            .textFieldStyle(.roundedBorder)
+            .focused($isFinding)
+            .onSubmit {
+                guard let first = DocumentList.search(query, in: docs.allFiles).first else { return }
+                query = ""
+                isFinding = false
+                selection = .document(first)
+            }
+            .onExitCommand {
+                query = ""
+                isFinding = false
+            }
+            .onChange(of: isFinding) { _, finding in
+                if finding { Task { await docs.refreshTree() } }
+            }
+            .selectionDisabled()
+            .id(Self.findFieldID)
+            .accessibilityIdentifier("findDocumentField")
+    }
+
     /// The document navigator, inlined into the sidebar. Folders disclose their
     /// markdown files; selecting a file renders it in the detail pane.
     @ViewBuilder
@@ -307,26 +458,34 @@ struct SidebarView: View {
         Section {
             if docs.tree.isEmpty {
                 Button {
-                    docs.addFolder()
+                    chooseDocuments()
                 } label: {
-                    SwiftUI.Label("Add Folder…", systemImage: "folder.badge.plus")
+                    SwiftUI.Label("Add Files or Folders…", systemImage: "folder.badge.plus")
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
             } else {
-                OutlineGroup(docs.tree, children: \.children) { node in
-                    if node.isDirectory {
-                        SwiftUI.Label(node.name, systemImage: "folder")
-                            .contextMenu {
-                                if docs.isRoot(node.url.path) {
-                                    Button("Remove Folder", role: .destructive) {
-                                        docs.removeFolder(node.url.path)
+                findField
+                if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    OutlineGroup(docs.tree, children: \.children) { node in
+                        if node.isDirectory {
+                            SwiftUI.Label(node.name, systemImage: "folder")
+                                .contextMenu {
+                                    if docs.isRoot(node.url.path) {
+                                        Button("Remove Folder", role: .destructive) {
+                                            docs.removeFolder(node.url.path)
+                                        }
                                     }
                                 }
-                            }
-                    } else {
-                        SwiftUI.Label(node.name, systemImage: "doc.text")
-                            .tag(SidebarItem.document(node.url.path))
+                        } else {
+                            documentRow(node.url.path)
+                        }
+                    }
+                } else {
+                    let matches = DocumentList.search(query, in: docs.allFiles)
+                    ForEach(matches, id: \.self) { documentRow($0, showsFolder: true) }
+                    if matches.isEmpty {
+                        Text("No matching documents").foregroundStyle(.secondary)
                     }
                 }
             }
@@ -334,14 +493,25 @@ struct SidebarView: View {
             HStack(spacing: 4) {
                 Text("Documents")
                 Spacer()
+                if !docs.isShowing, let active = docs.tabs.active {
+                    Button {
+                        selection = .document(active)
+                    } label: {
+                        Image(systemName: "rectangle.stack")
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                    .help("Show Open Tabs")
+                    .accessibilityLabel("Show Open Tabs")
+                }
                 Button {
-                    docs.addFolder()
+                    chooseDocuments()
                 } label: {
                     Image(systemName: "plus")
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
-                .help("Add Folder")
+                .help("Add Files or Folders")
             }
         }
     }

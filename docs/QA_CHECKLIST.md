@@ -65,7 +65,20 @@ filing as a task in the app itself ;)
 - [ ] Toggle macOS dark mode → document and mermaid re-theme without reselecting.
 - [ ] **Live reload**: `echo "## added $(date)" >> docs/samples/progress-report.md` in a terminal → view updates within ~2 s.
 - [ ] Click a web link in a doc → opens in your default browser, not inside the app.
-- [ ] Remove the folder via the ⋯ menu → tree empties.
+- [ ] Right-click the folder → **Remove Folder** → tree empties.
+- [ ] Finder → right-click a `.md` file → **Open With → MarkdownPro**: it opens in the existing window, listed on its own under Documents (its folder isn't added). Same with the app closed.
+- [ ] Drag a `.md` file onto the window — over the sidebar, an open document and a board column → it is listed and shown. A folder is added as a folder; other files show a short message.
+- [ ] Dragging task cards between board columns still works.
+- [ ] Right-click a single file → **Remove from Documents** → the row goes, the file stays on disk.
+- [ ] Settings → **Open with This App by Default** → double-clicking a `.md` file opens the app.
+- [ ] **Tabs**: click a file in the sidebar → it replaces the current tab; ⌘-click or right-click → **Open in New Tab** → its own tab. A file opened from Finder or dropped also gets its own tab. An open file switches to its tab.
+- [ ] Scroll a document, switch tabs or go to a board and back (⌃Tab or the button beside **Documents**) → same scroll position.
+- [ ] Right-click a tab → Close, Close Other / All / to the Left / to the Right, Reopen Closed Tab, Pin, Copy Path, Show in Finder, Open With all work. A pinned tab stays left and survives every close except **Close**.
+- [ ] Drag a tab along the row → it moves; it can't cross between pinned and unpinned.
+- [ ] ⌘W closes the tab; with no document showing, or in Settings, it closes the window. ⇧⌘T reopens. Closing the last tab returns to the previous section.
+- [ ] Quit with tabs open → relaunch: same tabs, order, pins. Delete one of the files first → its tab is gone.
+- [ ] Open two files both named `README.md` → each tab also shows its folder.
+- [ ] ⌘P → type part of a name → matches from every listed folder, including files created since launch; Return opens the first, Esc clears.
 
 ## 7 · MCP — Claude Code integration
 

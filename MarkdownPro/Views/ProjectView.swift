@@ -131,6 +131,7 @@ struct BoardColumn: View {
     @Binding var draggingTaskId: Int64?
     let onSelect: (TaskItem) -> Void
 
+    @Environment(\.openDocuments) private var openDocuments
     @State private var isTargeted = false
     @State private var draftTitle = ""
     @State private var composing = false
@@ -188,7 +189,20 @@ struct BoardColumn: View {
             RoundedRectangle(cornerRadius: 10)
                 .fill(isTargeted ? Color.accentColor.opacity(0.08) : Color.primary.opacity(0.035))
         )
-        .onDrop(of: [.text], isTargeted: $isTargeted) { providers in
+        // A column hides the window's own drop handler, so files dropped here
+        // are passed on to it.
+        .onDrop(of: [.utf8PlainText, .fileURL], isTargeted: $isTargeted) { providers in
+            let files = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+            if !files.isEmpty {
+                Task { @MainActor in
+                    var urls: [URL] = []
+                    for file in files {
+                        if let url = await file.loadFileURL() { urls.append(url) }
+                    }
+                    openDocuments(urls)
+                }
+                return true
+            }
             // Fast path: the id captured at drag start lets the move apply
             // in the same frame as the drop — no async decode, no flicker.
             if let id = draggingTaskId {

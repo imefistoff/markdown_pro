@@ -1,21 +1,36 @@
 import SwiftUI
 import WebKit
 
+/// WKWebView accepts file drags itself and would navigate to the dropped file.
+/// Not registering lets the drag reach the window's own drop handler.
+final class NonDropWebView: WKWebView {
+    override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
+}
+
 /// Renders markdown via the bundled renderer.html (marked + highlight.js
 /// + mermaid, all local — no network). Content is passed in with
-/// evaluateJavaScript after the page loads.
+/// callAsyncJavaScript after the page loads.
 struct MarkdownWebView: NSViewRepresentable {
     let markdown: String
     /// Directory of the source file, used so relative image paths resolve.
     let baseURL: URL?
+    var isVisible = true
+    /// Where to scroll once the document has rendered for the first time.
+    var initialScroll: Double = 0
+    var onScroll: (Double) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator()
+        Coordinator(initialScroll: initialScroll)
     }
 
     func makeNSView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
-        let webView = WKWebView(frame: .zero, configuration: configuration)
+        // Runs apart from the page's own scripts, which the document can't add to anyway.
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "addEventListener('scroll', () => webkit.messageHandlers.scroll.postMessage(scrollY), { passive: true })",
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        configuration.userContentController.add(context.coordinator, contentWorld: .defaultClient, name: "scroll")
+        let webView = NonDropWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.setValue(false, forKey: "drawsBackground") // let SwiftUI background through
         context.coordinator.webView = webView
@@ -28,14 +43,26 @@ struct MarkdownWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        webView.isHidden = !isVisible
+        context.coordinator.onScroll = onScroll
         context.coordinator.render(markdown: markdown, baseURL: baseURL)
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        var onScroll: (Double) -> Void = { _ in }
+        private var initialScroll: Double
         weak var webView: WKWebView?
         private var pageLoaded = false
         private var pending: (markdown: String, baseURL: URL?)?
         private var lastRendered: String?
+
+        init(initialScroll: Double) {
+            self.initialScroll = initialScroll
+        }
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            if let y = message.body as? Double { onScroll(y) }
+        }
 
         func render(markdown: String, baseURL: URL?) {
             guard pageLoaded else {
@@ -45,12 +72,12 @@ struct MarkdownWebView: NSViewRepresentable {
             let key = (baseURL?.path ?? "") + "|" + markdown
             guard key != lastRendered else { return }
             lastRendered = key
-            guard let webView,
-                  let payload = try? JSONSerialization.data(withJSONObject: [markdown, baseURL?.absoluteString ?? ""]) else {
-                return
-            }
-            let json = String(decoding: payload, as: UTF8.self)
-            webView.evaluateJavaScript("window.renderMarkdown((\(json))[0], (\(json))[1])")
+            // Diagrams change the height, so scroll only after they are drawn.
+            webView?.callAsyncJavaScript(
+                "await window.renderMarkdown(markdown, base); if (y > 0) window.scrollTo(0, y);",
+                arguments: ["markdown": markdown, "base": baseURL?.absoluteString ?? "", "y": initialScroll],
+                in: nil, in: .page)
+            initialScroll = 0
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
