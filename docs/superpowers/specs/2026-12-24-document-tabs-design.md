@@ -1,8 +1,8 @@
 # Document tabs and faster lookup
 
 Board task 189, second half. Opening `.md` files from Finder and dragging them
-in is already built; this covers tabs and finding a document. Status: proposal,
-nothing here is built.
+in is already built; this covers tabs and finding a document. Status: approved by
+Maxim on 2026-12-27, with a right-click menu on tabs added.
 
 ## Goal
 
@@ -34,6 +34,23 @@ a file without unfolding folders in the sidebar.
   across all listed folders and files. ⌘P puts the cursor in it, Return opens
   the first match.
 
+## Right-click menu on a tab
+
+Asked for by Maxim ("like in Android Studio … Close all"); the other items are
+the builder's pick, keeping what helps in a viewer.
+
+- **Close** (⌘W), **Close Other Tabs**, **Close All Tabs**, **Close Tabs to the
+  Left**, **Close Tabs to the Right**. Items with nothing to close are disabled.
+- **Reopen Closed Tab** (⇧⌘T).
+- **Pin Tab** / **Unpin Tab**. Pinned tabs stay at the left, survive every
+  multi-tab close, and a sidebar click opens a new tab instead of replacing them.
+  Close and ⌘W still close a pinned tab.
+- **Copy Path**, **Show in Finder**, **Open With ▸** (the app only reads
+  markdown, so this is the way to edit).
+
+Left out: split, bookmarks, git, local history, rename, gist, unmodified tabs
+(nothing is edited here).
+
 ## Approaches
 
 1. **A tab row inside the window (recommended).** Tabs belong to documents only,
@@ -47,6 +64,13 @@ a file without unfolding folders in the sidebar.
 
 Editing markdown, split view, searching inside file contents.
 
-## Left to the builder
+## Builder's calls
 
-Tab width and overflow, how many web views stay alive at once.
+- Dropping several files opens each in its own tab.
+- Tabs share the width equally, 110 to 200 pt each, and scroll when they don't fit.
+- Two open files with the same name also show the folder that tells them apart.
+- At most 5 web views stay loaded; other tabs reload at their scroll position.
+- Leaving for the board and coming back keeps the tabs: the Documents header gets
+  a "Show Open Tabs" button, and ⌃Tab does the same.
+- Closing the last tab returns to the section you were in before.
+- macOS's own window tabs are turned off, as they claim ⌃Tab.

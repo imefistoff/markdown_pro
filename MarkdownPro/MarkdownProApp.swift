@@ -15,6 +15,7 @@ struct MarkdownProApp: App {
         }
         .commands {
             ExportImportCommands(store: store)
+            DocumentCommands()
             CommandGroup(replacing: .appInfo) {
                 Button("About \(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "MarkdownPro")") {
                     NSApplication.shared.orderFrontStandardAboutPanel(options: [
@@ -35,6 +36,11 @@ struct MarkdownProApp: App {
 /// main actor, so the hook returns only once the sync has finished. With no
 /// sync target configured it is a no-op.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Tabs here are documents; macOS's window tabs would claim ⌃Tab.
+        NSWindow.allowsAutomaticWindowTabbing = false
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         SyncQuitHook.shared?()
         return .terminateNow

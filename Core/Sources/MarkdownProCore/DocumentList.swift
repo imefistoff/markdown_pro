@@ -22,11 +22,11 @@ public struct DocumentList: Equatable, Sendable {
     }
 
     /// Adds opened or dropped items, skipping what isn't a folder or a
-    /// markdown file. Returns the last markdown file, which is the one to show.
+    /// markdown file. Returns the markdown files among them, to open.
     /// `handled` is false when nothing in `urls` could be used.
-    public mutating func add(_ urls: [URL], fileManager: FileManager = .default) -> (handled: Bool, show: String?) {
+    public mutating func add(_ urls: [URL], fileManager: FileManager = .default) -> (handled: Bool, files: [String]) {
         var handled = false
-        var show: String?
+        var files: [String] = []
         for url in urls where url.isFileURL {
             let path = url.standardizedFileURL.path
             var isDirectory: ObjCBool = false
@@ -37,10 +37,10 @@ public struct DocumentList: Equatable, Sendable {
             } else if Self.isMarkdown(path) {
                 addFile(path)
                 handled = true
-                show = path
+                files.append(path)
             }
         }
-        return (handled, show)
+        return (handled, files)
     }
 
     public mutating func addFolder(_ path: String) {
@@ -66,5 +66,23 @@ public struct DocumentList: Equatable, Sendable {
             let parts = path.dropFirst(prefix.count).split(separator: "/")
             return parts.count <= Self.maxDepth && !parts.contains { $0.hasPrefix(".") }
         }
+    }
+
+    /// The files whose name contains every word of `query`, ignoring case and
+    /// accents. Names that start with the query come first.
+    public static func search(_ query: String, in paths: [String]) -> [String] {
+        func fold(_ text: String) -> String {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        }
+        let query = fold(query.trimmingCharacters(in: .whitespaces))
+        let words = query.split(separator: " ")
+        guard !words.isEmpty else { return [] }
+        var seen = Set<String>()
+        let matches = paths.filter { path in
+            let name = fold((path as NSString).lastPathComponent)
+            return words.allSatisfy { name.contains($0) } && seen.insert(path).inserted
+        }
+        let startsWith = { (path: String) in fold((path as NSString).lastPathComponent).hasPrefix(query) }
+        return matches.filter(startsWith) + matches.filter { !startsWith($0) }
     }
 }
