@@ -82,6 +82,28 @@ filing as a task in the app itself ;)
 - [ ] Open two files both named `README.md` → each tab also shows its folder.
 - [ ] ⌘P → type part of a name → matches from every listed folder, including files created since launch; Return opens the first, Esc clears.
 
+### Requesting changes on an open file
+
+- [ ] Select text in an open file → **Comment (c)** opens the comments panel with
+      the field focused; saving paints the quote and shows the Update bar.
+- [ ] A file without comments shows no panel and no bar.
+- [ ] **Update** shows "Claude is working…" and opens no window. The tab and the
+      sidebar row get an orange dot until it finishes.
+- [ ] A comment that asks to edit another file → that file is unchanged, and the
+      reply says so.
+- [ ] **Stop** → "Stopped" with **Try Again**; `pgrep -f "claude -p"` finds nothing.
+      The same after quitting during a run, and the file is still waiting.
+- [ ] **Open in Claude Desktop** opens a new chat with the request written and the
+      file's repository as folder; nothing is sent.
+- [ ] **Copy Request** puts the same text on the clipboard; **Cancel** drops the
+      dot and keeps the comments.
+- [ ] The agent calls `finish_changes` with an unanswered comment → refused.
+- [ ] After it finishes → macOS notification (clicking it opens the file) and a
+      green dot, which goes once the file is in front in the active app.
+- [ ] The file shows the changed blocks and the replies; **Done** closes both.
+- [ ] A file that is waiting for a verdict shows **Open in Review** instead.
+- [ ] In Review, **Request Changes** offers Copy Request and Open in Claude Desktop.
+
 ## 7 · MCP — Claude Code integration
 
 Setup: build and register per README, then in a Claude Code session:

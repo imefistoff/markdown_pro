@@ -124,7 +124,7 @@ The app picks up Claude's writes within ~1.5 s (it polls SQLite's
 `list_projects` · `create_project` · `list_tasks` · `get_task` ·
 `create_task` · `update_task` · `add_progress_note` · `add_subtask` ·
 `set_subtask_done` · `attach_document` · `attach_image` · `add_label` · `submit_for_review` ·
-`get_review_feedback` · `resolve_annotation` · `set_attention`
+`get_review_feedback` · `resolve_annotation` · `list_requested_changes` · `finish_changes` · `set_attention`
 
 Activity written through MCP is attributed to **Claude** (✨) in the
 task's activity feed; edits made in the app are attributed to **You**.

@@ -99,6 +99,7 @@ extension DocumentState {
         case .approved: return .green
         case .rejected: return .red
         case .superseded: return .gray
+        case .changesDone, .changesSeen: return .green
         }
     }
 }

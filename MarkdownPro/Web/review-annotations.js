@@ -1,4 +1,4 @@
-// Review Center annotation layer: selection capture, quote anchoring, and
+// Annotation layer of Review and the document tabs: selection capture, quote anchoring, and
 // highlight painting, bridged over the "review" script-message handler.
 // External file (not inline) so the CSP can keep script-src 'self'.
 (function () {
@@ -7,6 +7,8 @@
   var annotations = [];   // [{id, quote, prefix, suffix}] — current round, open
   var anchorRanges = {};  // id -> {start, end} offsets into content.textContent
   var pendingSelection = null;
+  var commentsEnabled = true;
+  var highlight = null;
   var content = document.getElementById('content');
   var btn = document.getElementById('annotate-btn');
 
@@ -65,8 +67,11 @@
     // CSS Custom Highlight API (Safari 17.2+). Without it, comments still
     // work from the side panel — graceful degradation per spec.
     if (window.Highlight && CSS.highlights) {
-      CSS.highlights.delete('review');
-      if (ranges.length) CSS.highlights.set('review', new Highlight(...ranges));
+      // Emptied, not replaced: WebKit leaves a removed highlight painted until
+      // something else redraws the text.
+      if (!highlight) CSS.highlights.set('review', highlight = new Highlight());
+      highlight.clear();
+      ranges.forEach(function (r) { highlight.add(r); });
     }
     post({ type: 'anchors', anchored: anchored });
   }
@@ -98,10 +103,13 @@
     pendingSelection = null;
   }
 
+  window.setCommentsEnabled = function (enabled) {
+    commentsEnabled = enabled;
+    if (!enabled) hideButton();
+  };
+
   function captureSelection() {
-    // Only in the Review Center (which installs the handler); the plain
-    // reader never shows the comment button.
-    if (!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.review)) return;
+    if (!commentsEnabled) return;
     var sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) { hideButton(); return; }
     var range = sel.getRangeAt(0);

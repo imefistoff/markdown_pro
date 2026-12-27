@@ -76,13 +76,18 @@ public enum DocumentKind: String, CaseIterable, Codable, Sendable {
     }
 }
 
-/// Review lifecycle; only meaningful for `kind == .proposal`.
+/// Review lifecycle of a proposal, and the change-request lifecycle of a file
+/// commented on in Documents (`ChangeRequests.swift`).
 public enum DocumentState: String, CaseIterable, Codable, Sendable {
     case needsReview = "needs_review"
     case changesRequested = "changes_requested"
     case approved
     case rejected
     case superseded
+    /// The agent finished the requested changes; the user hasn't opened the file yet.
+    case changesDone = "changes_done"
+    /// Opened since, and still showing what changed.
+    case changesSeen = "changes_seen"
 
     public var displayName: String {
         switch self {
@@ -91,6 +96,7 @@ public enum DocumentState: String, CaseIterable, Codable, Sendable {
         case .approved: return "Approved"
         case .rejected: return "Rejected"
         case .superseded: return "Superseded"
+        case .changesDone, .changesSeen: return "Changes done"
         }
     }
 }

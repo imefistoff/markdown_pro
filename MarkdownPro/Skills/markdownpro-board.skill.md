@@ -119,6 +119,10 @@ hours should leave enough behind for a cold session to resume.
 - After a verdict of changes requested: read `get_review_feedback`, address
   each open annotation, `resolve_annotation` each one, then resubmit. The
   resubmission opens the next round.
+- The user can also comment on any file they have open, with no task involved.
+  "Apply my comments" without a document → `list_requested_changes`. Edit the
+  file, `resolve_annotation` each open comment, then call what `finish_with`
+  names: `finish_changes` for such a file, `submit_for_review` for a task's.
 
 ## Screenshots in specs
 
