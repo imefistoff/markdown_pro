@@ -1,7 +1,6 @@
 # Request changes on any Markdown file
 
-Board task 191. Status: approach picked by Maxim on 2026-12-27, design awaiting
-approval.
+Board task 191. Status: approved by Maxim on 2026-12-27.
 
 ## Goal
 
@@ -31,7 +30,7 @@ the sidebar while it waits.
 
 **3. Changes done.** You get a macOS notification, and clicking it opens the
 file. The dot turns green until you open the file. The changed parts are
-highlighted, and each comment shows Claude's reply. Commenting again starts the
+highlighted until you press **Done**, and each comment shows Claude's reply. Commenting again starts the
 next round.
 
 ![Mockup: notes.md is open with the changed line highlighted and the reply under the comment; architecture.md has a green dot because its changes haven't been looked at yet](2026-12-27-request-changes-design-images/done.png)
@@ -90,10 +89,8 @@ file yourself in between, your edits are highlighted too.
 - Notifications arrive while Markdown Pro is running. Otherwise the green dot is
   there at the next launch.
 - An [open bug report](https://github.com/anthropics/claude-code/issues/106542)
-  says Claude Desktop on macOS can ignore the folder in the link. The first build
-  step is to try it on this Mac. If it happens here, the chat starts in the wrong
-  folder, and Claude may ask before editing the file. The full path in the
-  request still points it to the right one.
+  says Claude Desktop on macOS can ignore the folder in the link. On this Mac
+  (20.3155.1) it asked to confirm the right folder and used it.
 
 ## Not included
 

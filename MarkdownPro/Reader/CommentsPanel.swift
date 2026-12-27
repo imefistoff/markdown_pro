@@ -17,6 +17,7 @@ struct CommentsPanel: View {
     let onAdd: (ReviewSelection, String) -> Void
 
     @State private var draftComment = ""
+    @FocusState private var isWriting: Bool
 
     private var currentComments: [MarkdownProCore.Annotation] { annotations.open(in: round) }
     private var pastComments: [MarkdownProCore.Annotation] { annotations.handled(in: round) }
@@ -86,6 +87,8 @@ struct CommentsPanel: View {
                 TextField("Comment…", text: $draftComment, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(saveEdit)
+                    .focused($isWriting)
+                    .onAppear { isWriting = true }
                     .accessibilityIdentifier("commentField")
                 HStack {
                     Button("Cancel") { editingAnnotation = nil; draftComment = "" }
@@ -107,6 +110,8 @@ struct CommentsPanel: View {
                 TextField("Comment…", text: $draftComment, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(saveDraft)
+                    .focused($isWriting)
+                    .onAppear { isWriting = true }
                     .accessibilityIdentifier("commentField")
                 HStack {
                     Button("Cancel") { pendingSelection = nil; draftComment = "" }

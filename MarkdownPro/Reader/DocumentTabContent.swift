@@ -25,7 +25,9 @@ struct DocumentTabContent: View {
     private var openComments: [MarkdownProCore.Annotation] { annotations.open(in: document?.round ?? 1) }
     /// Set while the file waits for a verdict; its comments belong there.
     private var inReview: Repository.ReviewQueueItem? {
-        store.reviewQueue.first { $0.document.path == path }
+        // Agents may spell the path differently, such as /private/tmp for /tmp.
+        let file = URL(fileURLWithPath: path).standardizedFileURL
+        return store.reviewQueue.first { URL(fileURLWithPath: $0.document.path).standardizedFileURL == file }
     }
     private var hasUnseenChanges: Bool { isActive && appIsActive && document?.state == .changesDone }
 
@@ -122,7 +124,7 @@ struct DocumentTabContent: View {
     private func changesBar(_ document: LinkedDocument) -> some View {
         let count = openComments.count
         if document.state == .changesRequested {
-            status("Waiting for changes · sent \((document.updatedAt ?? document.createdAt).formatted(date: .omitted, time: .shortened))")
+            status("Waiting since \((document.updatedAt ?? document.createdAt).formatted(date: .omitted, time: .shortened))")
             Spacer()
             Button("Cancel") { store.cancelFileChanges(documentId: document.id) }
                 .help("Stop waiting. Your comments stay.")
