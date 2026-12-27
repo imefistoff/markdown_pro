@@ -87,9 +87,14 @@ filing as a task in the app itself ;)
 - [ ] Select text in an open file → **Comment (c)** opens the comments panel with
       the field focused; saving paints the quote and shows the Update bar.
 - [ ] A file without comments shows no panel and no bar.
-- [ ] **Update** opens a new Claude Desktop chat with the request written and the
-      file's repository as folder; nothing is sent. The tab and the sidebar row
-      get an orange dot.
+- [ ] **Update** shows "Claude is working…" and opens no window. The tab and the
+      sidebar row get an orange dot until it finishes.
+- [ ] A comment that asks to edit another file → that file is unchanged, and the
+      reply says so.
+- [ ] **Stop** → "Stopped" with **Try Again**; `pgrep -f "claude -p"` finds nothing.
+      The same after quitting during a run, and the file is still waiting.
+- [ ] **Open in Claude Desktop** opens a new chat with the request written and the
+      file's repository as folder; nothing is sent.
 - [ ] **Copy Request** puts the same text on the clipboard; **Cancel** drops the
       dot and keeps the comments.
 - [ ] The agent calls `finish_changes` with an unanswered comment → refused.

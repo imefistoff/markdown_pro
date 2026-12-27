@@ -5,6 +5,7 @@ import MarkdownProCore
 /// panel and a bar to send them to an agent and show what came back.
 struct DocumentTabContent: View {
     @EnvironmentObject private var store: Store
+    @ObservedObject private var runner = ClaudeRunner.shared
     let docs: DocumentsModel
     let path: String
     let isActive: Bool
@@ -124,25 +125,16 @@ struct DocumentTabContent: View {
     private func changesBar(_ document: LinkedDocument) -> some View {
         let count = openComments.count
         if document.state == .changesRequested {
-            status("Waiting since \((document.updatedAt ?? document.createdAt).formatted(date: .omitted, time: .shortened))")
-            Spacer()
-            Button("Cancel") { store.cancelFileChanges(documentId: document.id) }
-                .help("Stop waiting. Your comments stay.")
-            copyButton(document)
-            if ClaudeDesktop.isInstalled {
-                Button("Open Claude Again") { store.requestFileChanges(document, handOver: ClaudeDesktop.open) }
-            }
+            waitingBar(document)
         } else if count > 0 {
             status("\(count) comment\(count == 1 ? "" : "s")")
             Spacer()
-            if ClaudeDesktop.isInstalled {
-                copyButton(document)
-                Button("Update") { store.requestFileChanges(document, handOver: ClaudeDesktop.open) }
+            handOverButtons(document)
+            if ClaudeRunner.isAvailable {
+                Button("Update") { store.updateFile(document) }
                     .buttonStyle(.borderedProminent)
-                    .help("Open Claude Desktop with the request written, ready to send")
+                    .help("Claude makes the changes in the background")
                     .accessibilityIdentifier("updateFileButton")
-            } else {
-                copyButton(document).buttonStyle(.borderedProminent)
             }
         } else {
             status(changeCount > 0 ? "Changes done · \(changeCount) change\(changeCount == 1 ? "" : "s")" : "Changes done")
@@ -156,6 +148,61 @@ struct DocumentTabContent: View {
             Button(showsChanges ? "Hide Changes" : "Show Changes") { showsChanges.toggle() }
             Button("Done") { store.dismissChanges(documentId: document.id) }
                 .help("Close the comments and go back to reading")
+        }
+    }
+
+    @ViewBuilder
+    private func waitingBar(_ document: LinkedDocument) -> some View {
+        let run = runner.statuses[document.id]
+        if case .running(let since) = run {
+            ProgressView().controlSize(.small)
+            status("Claude is working…")
+            Text(since, style: .timer)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button("Stop") { runner.stop(document.id) }
+                .help("Stop Claude. Edits already made to the file stay.")
+        } else {
+            if case .failed(let reason) = run {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                status(reason).help(reason)
+            } else {
+                status("Waiting since \((document.updatedAt ?? document.createdAt).formatted(date: .omitted, time: .shortened))")
+            }
+            Spacer()
+            Button("Cancel") { store.cancelFileChanges(documentId: document.id) }
+                .help("Stop waiting. Your comments stay.")
+            handOverButtons(document)
+            if ClaudeRunner.isAvailable {
+                Button(run == nil ? "Update" : "Try Again") { store.updateFile(document) }
+                    .buttonStyle(.borderedProminent)
+                    .help("Claude makes the changes in the background")
+            }
+        }
+    }
+
+    /// The ways to have the changes made outside the app; a menu where they don't fit.
+    private func handOverButtons(_ document: LinkedDocument) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                copyButton(document)
+                desktopButton(document)
+            }
+            .fixedSize()
+            Menu("More") {
+                copyButton(document)
+                desktopButton(document)
+            }
+            .fixedSize()
+        }
+    }
+
+    @ViewBuilder
+    private func desktopButton(_ document: LinkedDocument) -> some View {
+        if ClaudeDesktop.isInstalled {
+            Button("Open in Claude Desktop") { store.requestFileChanges(document, handOver: ClaudeDesktop.open) }
+                .help("Open a new chat with the request written, ready to send")
         }
     }
 

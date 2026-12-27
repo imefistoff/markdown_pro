@@ -2,7 +2,7 @@ import AppKit
 import MarkdownProCore
 import UserNotifications
 
-/// Tells the user, through macOS, that the changes they requested on a file are done.
+/// Tells the user, through macOS, how the changes they requested on a file ended.
 @MainActor
 final class ChangeNotifications: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = ChangeNotifications()
@@ -20,9 +20,13 @@ final class ChangeNotifications: NSObject, ObservableObject, UNUserNotificationC
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    func changesDone(_ document: LinkedDocument) {
+    func changesDone(_ document: LinkedDocument) { post("Changes done", document) }
+
+    func changesFailed(_ document: LinkedDocument) { post("Changes not finished", document) }
+
+    private func post(_ title: String, _ document: LinkedDocument) {
         let content = UNMutableNotificationContent()
-        content.title = "Changes done"
+        content.title = title
         content.body = document.title
         content.sound = .default
         content.userInfo = ["path": document.path]

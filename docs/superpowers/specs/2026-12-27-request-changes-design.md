@@ -1,6 +1,7 @@
 # Request changes on any Markdown file
 
-Board task 191. Status: approved by Maxim on 2026-12-27.
+Board task 191. Status: approved by Maxim on 2026-12-27; changed the same day, at Maxim's
+request, to run Claude hidden.
 
 ## Goal
 
@@ -16,12 +17,18 @@ appears under the document. A file with no comments looks the same as today.
 
 ![Mockup: the comments panel on the right, Copy Request and Update at the bottom right](2026-12-27-request-changes-design-images/commenting.png)
 
-**2. Update.** Claude Desktop opens a new Code chat with the request already
-written, and you press Send there. The file gets an orange dot in its tab and in
-the sidebar while it waits.
+**2. Update.** Claude makes the changes in the background, with no window, and
+the bar shows "Claude is working…" with **Stop**. The file gets an orange dot in
+its tab and in the sidebar while it waits. If Claude fails, stops, or leaves a
+comment without a reply, the bar says why and offers **Try Again**, and you get a
+notification.
+
+(The mockups are from the first version, where Update opened Claude Desktop.)
 
 ![Mockup: orange dots next to notes.md, and the waiting bar at the bottom](2026-12-27-request-changes-design-images/waiting.png)
 
+- **Open in Claude Desktop** opens a new Code chat with the request written, and
+  you press Send there. It suits bigger changes you want to discuss.
 - **Copy Request** copies the same text, for a chat that is already open or for
   another agent that has the MCP server. It also marks the file as waiting.
 - **Cancel** takes the file out of waiting and keeps the comments.
@@ -42,13 +49,29 @@ paste the request.
 
 ## Approaches
 
-1. **Open Claude Desktop with the request written (picked).** One press on Send,
-   and Copy Request covers every other agent.
+1. **Open Claude Desktop with the request written.** Picked first, and kept as
+   the second button.
 2. **Only mark the file as waiting.** Simplest, but you have to remember to ask.
-3. **Run Claude hidden in the background.** Nothing to press, but Claude Code
-   only, its questions are hard to see, and it brings back session launching.
+3. **Run Claude hidden in the background (picked).** One press and you stay in
+   the app. It works with Claude Code only, and it can't ask you anything, so an
+   unclear comment gets a reply that says so.
 
 ## How it works
+
+**The hidden run** is one `claude -p` process per request, using the Claude Code
+already installed and signed in on the Mac. The Agent SDK exists only for Python
+and TypeScript and runs this same program. The run can:
+
+- edit that one file, and nothing else;
+- read the file's git repository, or its own folder outside one;
+- use four MCP tools: `list_requested_changes`, `get_review_feedback`,
+  `resolve_annotation` and `finish_changes`.
+
+It has no shell and no web access, ignores the user's and the repository's
+settings and hooks, and anything else is refused without asking. It starts the
+MCP server inside this copy of the app, on the database that is open, so nothing
+needs to be registered. It ends after 15 minutes at most, and when the app quits
+or switches environment. Then the file stays in waiting.
 
 **The link.** `claude://code/new?q=<request>&folder=<folder>`, as described in
 [Anthropic's documentation](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link).
@@ -84,7 +107,7 @@ file yourself in between, your edits are highlighted too.
 ## Limits
 
 - The app can't close the Claude chat when it's finished.
-- The app can't tell whether you pressed Send or whether Claude stopped halfway.
+- With Claude Desktop, the app can't tell whether you pressed Send or whether Claude stopped halfway.
   The file stays in waiting until the agent finishes or you cancel.
 - Notifications arrive while Markdown Pro is running. Otherwise the green dot is
   there at the next launch.
@@ -103,8 +126,10 @@ that aren't Markdown.
   bar instead of a second set of comments.
 - Notification permission is asked on the first Update, not at launch. If you
   decline, the dots still work.
-- If Claude Desktop isn't installed, Update isn't shown and Copy Request is the
-  main button.
+- Update needs Claude Code, and Open in Claude Desktop needs Claude Desktop. A
+  button whose app is missing isn't shown.
+- In Review, Request Changes still offers only Open in Claude Desktop and Copy
+  Request.
 - The comments panel is moved out of the Review screen and shared, so both places
   behave the same.
 - Built on top of the document width and tab changes from task 190.

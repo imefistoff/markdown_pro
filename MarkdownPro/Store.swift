@@ -184,6 +184,7 @@ final class Store: ObservableObject {
         syncEngine = nil
         syncTargetLabel = nil
         adoptable = []
+        ClaudeRunner.shared.stopAll()
         repo?.db.close()
         repo = newRepo
         lastDataVersion = newRepo.db.dataVersion()
@@ -468,17 +469,43 @@ final class Store: ObservableObject {
                                        suffix: selection.suffix, comment: comment) }
     }
 
-    /// Marks the file as waiting, then hands the request over.
+    /// Marks the file as waiting, then hands the request to an agent outside the app.
     func requestFileChanges(_ document: LinkedDocument, handOver: (ChangeRequest) -> Void) {
-        if document.state != .changesRequested {
-            perform { try $0.requestFileChanges(documentId: document.id) }
-            guard fileDocuments[document.path]?.state == .changesRequested else { return }
-            ChangeNotifications.shared.requestPermission()
-        }
+        guard markWaiting(document) else { return }
+        ClaudeRunner.shared.clear(document.id) // two agents would edit the same file
         handOver(ChangeRequest(document: document))
     }
 
+    /// Marks the file as waiting, then has Claude make the changes in the background.
+    func updateFile(_ document: LinkedDocument) {
+        guard markWaiting(document), let databasePath = repo?.db.path else { return }
+        ClaudeRunner.shared.start(document, databasePath: databasePath) { [weak self] failure in
+            self?.runEnded(document, failure: failure)
+        }
+    }
+
+    private func markWaiting(_ document: LinkedDocument) -> Bool {
+        if document.state == .changesRequested { return true }
+        perform { try $0.requestFileChanges(documentId: document.id) }
+        guard fileDocuments[document.path]?.state == .changesRequested else { return false }
+        ChangeNotifications.shared.requestPermission()
+        return true
+    }
+
+    private func runEnded(_ document: LinkedDocument, failure: String?) {
+        refresh()
+        guard let repo, fileDocuments[document.path]?.state == .changesRequested else { return }
+        // Every comment has its reply, and only the last call is missing.
+        if (try? repo.openAnnotationCount(documentId: document.id)) == 0 {
+            perform { try $0.finishChanges(documentId: document.id) }
+            return
+        }
+        ClaudeRunner.shared.fail(document.id, reason: failure ?? "Claude left comments without a reply")
+        ChangeNotifications.shared.changesFailed(document)
+    }
+
     func cancelFileChanges(documentId: Int64) {
+        ClaudeRunner.shared.clear(documentId)
         perform { try $0.cancelFileChanges(documentId: documentId) }
     }
 

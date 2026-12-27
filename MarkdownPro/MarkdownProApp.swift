@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        ClaudeRunner.shared.stopAll()
         SyncQuitHook.shared?()
         return .terminateNow
     }
