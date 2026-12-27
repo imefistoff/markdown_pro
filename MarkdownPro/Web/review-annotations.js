@@ -8,6 +8,7 @@
   var anchorRanges = {};  // id -> {start, end} offsets into content.textContent
   var pendingSelection = null;
   var commentsEnabled = true;
+  var highlight = null;
   var content = document.getElementById('content');
   var btn = document.getElementById('annotate-btn');
 
@@ -66,8 +67,11 @@
     // CSS Custom Highlight API (Safari 17.2+). Without it, comments still
     // work from the side panel — graceful degradation per spec.
     if (window.Highlight && CSS.highlights) {
-      CSS.highlights.delete('review');
-      if (ranges.length) CSS.highlights.set('review', new Highlight(...ranges));
+      // Emptied, not replaced: WebKit leaves a removed highlight painted until
+      // something else redraws the text.
+      if (!highlight) CSS.highlights.set('review', highlight = new Highlight());
+      highlight.clear();
+      ranges.forEach(function (r) { highlight.add(r); });
     }
     post({ type: 'anchors', anchored: anchored });
   }
