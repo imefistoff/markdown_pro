@@ -312,6 +312,19 @@ final class MCPServer {
             try repo.resolveAnnotation(id: annotationId, reply: reply)
             return jsonText(["message": "Annotation \(annotationId) marked addressed"])
 
+        case "list_requested_changes":
+            return jsonText(try repo.requestedChanges().map { doc in
+                var dict = Encode.document(doc)
+                dict["open_annotations"] = try repo.openAnnotationCount(documentId: doc.id)
+                dict["finish_with"] = doc.taskId == nil ? "finish_changes" : "submit_for_review"
+                return dict
+            })
+
+        case "finish_changes":
+            let docId = try requireInt(args, "document_id")
+            try repo.finishChanges(documentId: docId)
+            return jsonText(["message": "Changes on document \(docId) marked done; the user is notified"])
+
         case "set_attention":
             let taskId = try requireInt(args, "task_id")
             guard try repo.getTask(id: taskId) != nil else { throw ToolError.notFound("task \(taskId)") }

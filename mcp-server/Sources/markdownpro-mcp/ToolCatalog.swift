@@ -194,6 +194,23 @@ enum ToolCatalog {
              ],
              required: ["annotation_id", "reply"]),
 
+        tool("list_requested_changes",
+             "List every document whose comments the user sent back for changes and that is still " +
+             "waiting, newest first. Use it when the user asks you to apply their comments without " +
+             "naming a document. `finish_with` names the tool to call once a document is edited and " +
+             "every open annotation is resolved.",
+             properties: [:], required: []),
+
+        tool("finish_changes",
+             "Tell the user the changes they requested on a markdown file are done. For files the user " +
+             "commented on directly (no task_id); a task's document goes back with submit_for_review. " +
+             "Edit the file and call resolve_annotation on every open annotation first, or this is refused. " +
+             "If you decide against a change, say why in its reply.",
+             properties: [
+                "document_id": ["type": "integer", "description": "Document id (from list_requested_changes or the user's request)"]
+             ],
+             required: ["document_id"]),
+
         tool("set_attention",
              "Set or clear a task's workflow attention flag. Set executing when you start " +
              "work on a task; clear it (omit attention) when done.",

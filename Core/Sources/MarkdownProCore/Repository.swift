@@ -23,7 +23,7 @@ public final class Repository {
         return s
     }
 
-    private func now() -> String { DateCoding.encode(Date()) }
+    func now() -> String { DateCoding.encode(Date()) }
 
     public enum RepositoryError: Error, CustomStringConvertible {
         case notFound(String)
@@ -586,7 +586,7 @@ public final class Repository {
 
     // MARK: - Documents
 
-    private func linkedDocument(from r: SQLRow) -> LinkedDocument {
+    func linkedDocument(from r: SQLRow) -> LinkedDocument {
         LinkedDocument(id: r.int("id"), taskId: r.intOrNil("task_id"), projectId: r.intOrNil("project_id"),
                        path: r.string("path"), title: r.string("title"), createdAt: r.date("created_at"),
                        kind: DocumentKind(rawValue: r.string("kind")) ?? .note,
