@@ -412,6 +412,8 @@ struct NewTaskSheet: View {
     @State private var hasDueDate = false
     @State private var dueDate = Date()
     @State private var labels: [String] = []
+    /// Pasted before the task exists; saved with it. Image N is at index N-1.
+    @State private var images: [Data] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -420,9 +422,9 @@ struct NewTaskSheet: View {
             TextField("Task title", text: $title)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(create)
-            TextEditor(text: $details)
-                .font(.body)
+            DescriptionEditor(text: $details, onPasteImages: holdImages)
                 .frame(height: 90)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(alignment: .topLeading) {
                     if details.isEmpty {
                         Text("Description (markdown)")
@@ -433,6 +435,7 @@ struct NewTaskSheet: View {
                     }
                 }
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
+            TaskImageStrip(images: images.enumerated().map { StripImage(number: $0.offset + 1, data: $0.element) })
             HStack(spacing: 14) {
                 Picker("Status", selection: $status) {
                     ForEach(TaskStatus.boardColumns) { s in
@@ -475,7 +478,13 @@ struct NewTaskSheet: View {
         guard !trimmed.isEmpty else { return }
         store.createTask(projectId: projectId, title: trimmed, details: details,
                          status: status, priority: priority,
-                         dueDate: hasDueDate ? dueDate : nil, labels: labels)
+                         dueDate: hasDueDate ? dueDate : nil, labels: labels, images: images)
         dismiss()
+    }
+
+    private func holdImages(_ data: [Data]) -> String? {
+        let first = images.count + 1
+        images += data
+        return (first..<first + data.count).map(TaskImage.marker).joined(separator: " ")
     }
 }

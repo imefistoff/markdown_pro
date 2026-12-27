@@ -43,6 +43,11 @@ filing as a task in the app itself ;)
 - [ ] Type in the **+ label** field, press ⏎ → chip appears; right-click chip → remove works.
 - [ ] Set a due date, clear it with ⓧ → both logged in activity.
 - [ ] Add a note → appears at the top of activity with a person icon.
+- [ ] Copy an image (⌃⇧⌘4), click in the middle of the description, press ⌘V → `[image 1]` appears at the cursor and the image shows below, labelled "image 1".
+- [ ] Copy two image files in Finder, press ⌘V → two markers, two more images.
+- [ ] Copy text, press ⌘V → pastes as text. ⌘Z undoes it.
+- [ ] Click an image → preview opens; ← / → step through the images; Esc closes only the preview.
+- [ ] **New Task** window: paste an image into the description, create the task → open it, the image is there.
 - [ ] Trash button deletes the task.
 
 ## 5 · Progress view
@@ -71,6 +76,7 @@ Setup: build and register per README, then in a Claude Code session:
 - [ ] *"Move it to in progress and add a progress note that you started"* → card slides columns; detail shows the note with a ✨ sparkles icon attributed to Claude.
 - [ ] *"Mark subtask 'one' done"* → counter on the card becomes 1/2.
 - [ ] Ask Claude to write `report.md` somewhere and *"attach it to the task"* → task detail shows the linked doc; **Open in Reader** jumps to Documents and renders it.
+- [ ] *"Attach this screenshot to the task: /path/to/shot.png"* → the image shows under the description, also while the task is open.
 - [ ] *"Move it to done"* → Progress view chart ticks up for today.
 
 ## 8 · Multi-window / edge cases
