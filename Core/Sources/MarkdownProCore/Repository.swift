@@ -93,12 +93,15 @@ public final class Repository {
     }
 
     public func deleteProject(id: Int64) throws {
+        let imageDirectories = try db.query("SELECT uuid FROM tasks WHERE project_id = ?", [.integer(id)])
+            .compactMap { $0.stringOrNil("uuid").map(imageDirectory(taskUUID:)) }
         try db.transaction {
             if let uuid = try entityUUID(.project, id: id) {
                 try recordDelete(.project, uuid: uuid, projectId: id)
             }
             try db.execute("DELETE FROM projects WHERE id = ?", [.integer(id)])
         }
+        for directory in imageDirectories { try? FileManager.default.removeItem(at: directory) }
     }
 
     /// Turns sync on or off for a project. Turning it ON snapshots the project's
@@ -420,6 +423,7 @@ public final class Repository {
     }
 
     public func deleteTask(id: Int64) throws {
+        let imageDirectory = try entityUUID(.task, id: id).map(imageDirectory(taskUUID:))
         try db.transaction {
             if let uuid = try entityUUID(.task, id: id),
                let projectId = try db.query("SELECT project_id FROM tasks WHERE id = ?", [.integer(id)])
@@ -428,6 +432,30 @@ public final class Repository {
             }
             try db.execute("DELETE FROM tasks WHERE id = ?", [.integer(id)])
         }
+        if let imageDirectory { try? FileManager.default.removeItem(at: imageDirectory) }
+    }
+
+    // MARK: - Images
+
+    private func imageDirectory(taskUUID: String) -> URL {
+        URL(fileURLWithPath: db.path).deletingLastPathComponent()
+            .appendingPathComponent("attachments/\(taskUUID)", isDirectory: true)
+    }
+
+    /// The task's images in marker order. Empty for an unknown task.
+    public func taskImages(taskId: Int64) throws -> [TaskImage] {
+        guard let uuid = try entityUUID(.task, id: taskId) else { return [] }
+        return TaskImageFiles.list(in: imageDirectory(taskUUID: uuid))
+    }
+
+    /// Saves an image under the next free number. The caller puts the marker
+    /// in the description; this doesn't touch it.
+    @discardableResult
+    public func addTaskImage(taskId: Int64, data: Data, actor: String = "user") throws -> TaskImage {
+        guard let uuid = try entityUUID(.task, id: taskId) else { throw TaskImageError.taskNotFound(taskId) }
+        let image = try TaskImageFiles.add(data, to: imageDirectory(taskUUID: uuid))
+        try logActivity(taskId: taskId, actor: actor, kind: "note", message: "attached image \(image.number)")
+        return image
     }
 
     // MARK: - Subtasks
