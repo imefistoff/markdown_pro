@@ -14,7 +14,13 @@ struct DocumentPane: View {
     var body: some View {
         let active = docs.tabs.active
         VStack(spacing: 0) {
-            DocumentTabBar(docs: docs)
+            HStack(spacing: 0) {
+                DocumentTabBar(docs: docs)
+                DocumentWidthButton()
+                    .buttonStyle(.borderless)
+                    .padding(.horizontal, 10)
+            }
+            .background(.bar)
             Divider()
             ZStack {
                 ForEach(docs.tabs.tabs.filter { $0.path == active || loaded.contains($0.path) }) { tab in
@@ -72,7 +78,6 @@ private struct DocumentTabBar: View {
             }
         }
         .frame(height: 32)
-        .background(.bar)
     }
 
     private func offset(of path: String, at index: Int, width: CGFloat) -> CGFloat {

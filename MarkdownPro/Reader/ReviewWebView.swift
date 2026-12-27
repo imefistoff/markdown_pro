@@ -13,6 +13,7 @@ struct ReviewSelection: Equatable {
 /// The Review Center's document pane: renderer.html plus the annotation
 /// layer, bridged over the "review" script-message handler.
 struct ReviewWebView: NSViewRepresentable {
+    @AppStorage(DocumentWidth.key, store: ScratchRun.defaults) private var width = DocumentWidth.fit
     let markdown: String
     let baseURL: URL?
     /// Current-round open annotations, painted as highlights.
@@ -60,6 +61,7 @@ struct ReviewWebView: NSViewRepresentable {
         weak var webView: WKWebView?
         private var pageLoaded = false
         private var lastRendered: String?
+        private var lastWidth: Double?
         private var lastAnnotationsJSON: String?
         private var lastChangesJSON: String?
         private var lastChangeScrollSeq = 0
@@ -71,6 +73,10 @@ struct ReviewWebView: NSViewRepresentable {
         func push(markdown: String, baseURL: URL?, annotations: [MarkdownProCore.Annotation],
                   changes: LineDiff.Changes?, changeScrollSeq: Int, changeIndex: Int) {
             guard pageLoaded, let webView else { return }
+            if parent.width != lastWidth {
+                lastWidth = parent.width
+                webView.setDocumentWidth(parent.width)
+            }
 
             // Render first so annotations anchor against the CURRENT DOM. Setting
             // annotations against the old DOM (before a re-render) briefly flashes
