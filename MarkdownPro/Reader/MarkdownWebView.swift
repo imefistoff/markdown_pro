@@ -14,6 +14,7 @@ struct MarkdownWebView: NSViewRepresentable {
     let markdown: String
     /// Directory of the source file, used so relative image paths resolve.
     let baseURL: URL?
+    @AppStorage(DocumentWidth.key, store: ScratchRun.defaults) private var width = DocumentWidth.fit
     var isVisible = true
     /// Where to scroll once the document has rendered for the first time.
     var initialScroll: Double = 0
@@ -45,12 +46,16 @@ struct MarkdownWebView: NSViewRepresentable {
     func updateNSView(_ webView: WKWebView, context: Context) {
         webView.isHidden = !isVisible
         context.coordinator.onScroll = onScroll
+        context.coordinator.width = width
         context.coordinator.render(markdown: markdown, baseURL: baseURL)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var onScroll: (Double) -> Void = { _ in }
         private var initialScroll: Double
+        var width = DocumentWidth.fit {
+            didSet { if pageLoaded, width != oldValue { webView?.setDocumentWidth(width) } }
+        }
         weak var webView: WKWebView?
         private var pageLoaded = false
         private var pending: (markdown: String, baseURL: URL?)?
@@ -82,6 +87,7 @@ struct MarkdownWebView: NSViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             pageLoaded = true
+            webView.setDocumentWidth(width)
             if let pending {
                 self.pending = nil
                 render(markdown: pending.markdown, baseURL: pending.baseURL)

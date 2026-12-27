@@ -71,7 +71,9 @@ filing as a task in the app itself ;)
 - [ ] Dragging task cards between board columns still works.
 - [ ] Right-click a single file → **Remove from Documents** → the row goes, the file stays on disk.
 - [ ] Settings → **Open with This App by Default** → double-clicking a `.md` file opens the app.
-- [ ] **Tabs**: click a file in the sidebar → it replaces the current tab; ⌘-click or right-click → **Open in New Tab** → its own tab. A file opened from Finder or dropped also gets its own tab. An open file switches to its tab.
+- [ ] **Tabs**: click files in the sidebar → each opens in its own tab, and so does a file opened from Finder or dropped. An open file switches to its tab. Moving with the arrow keys reuses one tab.
+- [ ] Click a folder's title, or its arrow → it expands or collapses.
+- [ ] ↔ at the end of the tab row → **Fit to window** fills the window as it resizes; the slider sets a maximum width. Review documents follow the same setting, and it survives a relaunch.
 - [ ] Scroll a document, switch tabs or go to a board and back (⌃Tab or the button beside **Documents**) → same scroll position.
 - [ ] Right-click a tab → Close, Close Other / All / to the Left / to the Right, Reopen Closed Tab, Pin, Copy Path, Show in Finder, Open With all work. A pinned tab stays left and survives every close except **Close**.
 - [ ] Drag a tab along the row → it moves; it can't cross between pinned and unpinned.
