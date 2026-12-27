@@ -34,7 +34,7 @@
     body { color: #d4d7dc; }
   }
   #content {
-    max-width: 860px;
+    max-width: var(--doc-width, none); /* set by the app: DocumentWidth.swift */
     margin: 0 auto;
     padding: 28px 36px 80px;
     word-wrap: break-word;

@@ -21,10 +21,10 @@ a file without unfolding folders in the sidebar.
 
 - A row of tabs sits above the document. It shows only while a document is
   showing, so the board, Progress and Review look the same as today.
-- Clicking a file in the sidebar shows it in the current tab. ⌘-click, or
-  right-click → **Open in New Tab**, gives it a tab of its own.
-- A file opened from Finder, dropped on the window or opened from a task gets
-  a new tab, so it never replaces what you were reading.
+- A file clicked in the sidebar, opened from Finder, dropped on the window or
+  opened from a task gets a new tab, so it never replaces what you were reading.
+  (Changed on 2026-12-27 at Maxim's request; a click used to reuse the current tab.)
+- Moving through the sidebar with the arrow keys reuses one tab.
 - A file that is already open switches to its tab instead of opening twice.
 - Each tab keeps its scroll position and reloads when its file changes on disk.
 - ⌘W closes the tab while a document is showing, and the window otherwise.
@@ -43,7 +43,7 @@ the builder's pick, keeping what helps in a viewer.
   Left**, **Close Tabs to the Right**. Items with nothing to close are disabled.
 - **Reopen Closed Tab** (⇧⌘T).
 - **Pin Tab** / **Unpin Tab**. Pinned tabs stay at the left, survive every
-  multi-tab close, and a sidebar click opens a new tab instead of replacing them.
+  multi-tab close.
   Close and ⌘W still close a pinned tab.
 - **Copy Path**, **Show in Finder**, **Open With ▸** (the app only reads
   markdown, so this is the way to edit).
@@ -63,6 +63,13 @@ Left out: split, bookmarks, git, local history, rename, gist, unmodified tabs
 ## Not included
 
 Editing markdown, split view, searching inside file contents.
+
+## Document width
+
+Added on 2026-12-27. The text column fills the window. The ↔ button at the end of
+the tab row sets a fixed maximum from 500 to 1600 px instead. Review documents
+follow the same setting, which is remembered across launches. Review has no button
+of its own: its bottom bar is already too tight in a small window.
 
 ## Builder's calls
 

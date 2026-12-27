@@ -237,6 +237,9 @@ struct SidebarView: View {
     @ObservedObject var docs: DocumentsModel
     @State private var showNewProject = false
     @State private var query = ""
+    /// The tab the arrow keys opened last.
+    @State private var keyboardTab: String?
+    @State private var expandedFolders: Set<String> = []
     @FocusState private var isFinding: Bool
     @AppStorage("appAppearance") private var appearanceRaw = AppAppearance.system.rawValue
 
@@ -254,16 +257,22 @@ struct SidebarView: View {
 
     private static let findFieldID = "findDocument"
 
-    /// ⌘-click opens a document in a tab of its own. Clicks that would clear
-    /// the selection are ignored: something is always showing.
+    /// A click opens a document in a tab of its own. Moving through the list
+    /// with the arrow keys reuses one tab, or every file passed would open one.
+    /// Clicks that would clear the selection are ignored: something is always
+    /// showing.
     private var rowSelection: Binding<SidebarItem?> {
         Binding {
             selection
         } set: { item in
             guard let item else { return }
-            if case .document(let path) = item, let event = NSApp.currentEvent,
-               [.leftMouseDown, .leftMouseUp].contains(event.type), event.modifierFlags.contains(.command) {
-                docs.tabs.open(path)
+            if case .document(let path) = item, !docs.tabs.contains(path) {
+                if NSApp.currentEvent?.type != .keyDown {
+                    docs.tabs.open(path)
+                } else {
+                    if let active = docs.tabs.active, active == keyboardTab { docs.tabs.show(path) } else { docs.tabs.open(path) }
+                    keyboardTab = path
+                }
             }
             selection = item
         }
@@ -419,7 +428,6 @@ struct SidebarView: View {
         .help(path)
         .tag(SidebarItem.document(path))
         .contextMenu {
-            Button("Open in New Tab") { openInTabs([path]) }
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
             }
@@ -427,6 +435,32 @@ struct SidebarView: View {
                 Button("Remove from Documents") { removeDocument(path) }
             }
         }
+    }
+
+    /// A file, or a folder that a click on its title opens and closes.
+    /// `AnyView` because the function calls itself.
+    private func treeRow(_ node: FileNode) -> AnyView {
+        guard node.isDirectory else { return AnyView(documentRow(node.url.path)) }
+        let path = node.url.path
+        let isExpanded = Binding {
+            expandedFolders.contains(path)
+        } set: { expanded in
+            if expanded { expandedFolders.insert(path) } else { expandedFolders.remove(path) }
+        }
+        return AnyView(
+            DisclosureGroup(isExpanded: isExpanded) {
+                ForEach(node.children ?? []) { treeRow($0) }
+            } label: {
+                SwiftUI.Label(node.name, systemImage: "folder")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation { isExpanded.wrappedValue.toggle() } }
+                    .contextMenu {
+                        if docs.isRoot(path) {
+                            Button("Remove Folder", role: .destructive) { docs.removeFolder(path) }
+                        }
+                    }
+            })
     }
 
     private var findField: some View {
@@ -437,7 +471,7 @@ struct SidebarView: View {
                 guard let first = DocumentList.search(query, in: docs.allFiles).first else { return }
                 query = ""
                 isFinding = false
-                selection = .document(first)
+                openInTabs([first])
             }
             .onExitCommand {
                 query = ""
@@ -467,20 +501,7 @@ struct SidebarView: View {
             } else {
                 findField
                 if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                    OutlineGroup(docs.tree, children: \.children) { node in
-                        if node.isDirectory {
-                            SwiftUI.Label(node.name, systemImage: "folder")
-                                .contextMenu {
-                                    if docs.isRoot(node.url.path) {
-                                        Button("Remove Folder", role: .destructive) {
-                                            docs.removeFolder(node.url.path)
-                                        }
-                                    }
-                                }
-                        } else {
-                            documentRow(node.url.path)
-                        }
-                    }
+                    ForEach(docs.tree) { treeRow($0) }
                 } else {
                     let matches = DocumentList.search(query, in: docs.allFiles)
                     ForEach(matches, id: \.self) { documentRow($0, showsFolder: true) }
